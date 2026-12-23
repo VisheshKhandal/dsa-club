@@ -1,3 +1,4 @@
+import { UserModel } from "@/features/identity/models/user.model";
 import { describe, expect, it, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose, { Types } from "mongoose";
@@ -103,6 +104,7 @@ describe("Phase 5: Non-Commercial Architecture & Strengthened Learning Experienc
 
   beforeEach(async () => {
     testUserId = new Types.ObjectId();
+    await UserModel.create({ _id: testUserId, email: `review-fixture-${testUserId}@example.test`, name: "Review fixture" });
     await CheckpointAttemptModel.deleteMany({});
     await CheckpointSessionModel.deleteMany({});
     await TrackEnrollmentModel.deleteMany({});
@@ -417,7 +419,9 @@ describe("Phase 5: Non-Commercial Architecture & Strengthened Learning Experienc
         maxDailyItems: 5,
       });
 
-      expect(items.length).toBe(5);
+      // Missing source content is deferred, never converted into fake questions.
+      expect(items.length).toBe(0);
+      expect(await RevisionQueueModel.countDocuments({ userId: testUserId })).toBe(8);
 
       // Verify learner-facing explanations exist on every item
       for (const item of items) {

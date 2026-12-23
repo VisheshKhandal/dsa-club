@@ -1,0 +1,110 @@
+[
+  {
+    "path": "DSA_Interview_Question_Bank_Evidence_Audit.pdf",
+    "sha256": "509736a6cb7103bd3a44e71684ded5032d22b86ad9e266059064b88874f7565d"
+  },
+  {
+    "path": "DSA_Master_Series_34_Core_Interview_Patterns_Vishesh_Khandal.pdf",
+    "sha256": "163d30ac13e810d35d05fa734ffda269ce6279a1a0253576d8426fcdf9c4f431"
+  },
+  {
+    "path": "DSA_Master_Series_Arrays_Vishesh_Khandal.pdf",
+    "sha256": "89ddfdb2ea6d360882f1cd0b9c536e17757f9484b5d35086a58f071c1e7aa125"
+  },
+  {
+    "path": "DSA_Master_Series_Backtracking_Vishesh_Khandal.pdf",
+    "sha256": "56adf33b6d18c21b1107ccb727062225087999df272c0b5390e97c3bb325164c"
+  },
+  {
+    "path": "DSA_Master_Series_Binary_Search_on_Answers_Vishesh_Khandal_Redesigned.pdf",
+    "sha256": "f3a65843bcce0163c56ab46c04d7a0def87c07f9312018365baabe74057efded"
+  },
+  {
+    "path": "DSA_Master_Series_Binary_Search_Vishesh_Khandal.pdf",
+    "sha256": "6814a6557978df9169670f401a9d434cf15e6ff4d1d600736f9f2673a69979e3"
+  },
+  {
+    "path": "DSA_Master_Series_Binary_Tree_Vishesh_Khandal.pdf",
+    "sha256": "8ac7de40d4fed96488bc8871df7435bc9f9d38762b9496fb87016cfbf952802b"
+  },
+  {
+    "path": "DSA_Master_Series_BST_Vishesh_Khandal.pdf",
+    "sha256": "22bcca6b74d78a8b5e0b9683bb9f80e3f653b8b2a42ce0b61991c6d3f1555410"
+  },
+  {
+    "path": "DSA_Master_Series_Dynamic_Programming_Vishesh_Khandal.pdf",
+    "sha256": "0b653cabbe363ea52b5fa36f84cb9b7d5f3712e8a1c3ef35e6d7142d4dcb86db"
+  },
+  {
+    "path": "DSA_Master_Series_Fundamentals_of_DSA_in_CPP_Vishesh_Khandal.pdf",
+    "sha256": "9b9a44d540af94430ea02faed75d2bfc24c49f2ab94368a1990865e6bb6683ed"
+  },
+  {
+    "path": "DSA_Master_Series_Greedy_Algorithms_Vishesh_Khandal.pdf",
+    "sha256": "efe86acc563fb756008432eb3ce46e6fa2d406db7d6e9601c67003de892dee94"
+  },
+  {
+    "path": "DSA_Master_Series_Hashing_Vishesh_Khandal.pdf",
+    "sha256": "2c5dbb9a9641e052503b4c9cb2d6a438fc77d12d1adea23d1ee544712a8ecd68"
+  },
+  {
+    "path": "DSA_Master_Series_Linked_List_Vishesh_Khandal.pdf",
+    "sha256": "078c416ae21d225571a4ace29673bfdabc59dfbd7c5d6681820a912cd6f1b665"
+  },
+  {
+    "path": "DSA_Master_Series_Queues_Vishesh_Khandal.pdf",
+    "sha256": "ae614f49071e75ddbcf126e33b4e3156f6cd31236371671a2b509da3046a7abf"
+  },
+  {
+    "path": "DSA_Master_Series_Recursion_Vishesh_Khandal.pdf",
+    "sha256": "3313fa7dc3c62cadca0e294b8bfc9c35f699ad4cbdb3e20d34d0eabafa8e76b4"
+  },
+  {
+    "path": "DSA_Master_Series_Sliding_Window_Vishesh_Khandal (1).pdf",
+    "sha256": "3831c98cdc15b9034af7990f18748e3c0afa26abeef20564b264a73eafddc345"
+  },
+  {
+    "path": "DSA_Master_Series_Sorting_Vishesh_Khandal.pdf",
+    "sha256": "0ad240fdccabe2aabc781cbcf2033d88287947cdd81dd8bfd933231275e2f9e2"
+  },
+  {
+    "path": "DSA_Master_Series_Stack_Vishesh_Khandal.pdf",
+    "sha256": "d4122e9296992945b8debe8463044ffaf08a3a875311f6613ce3609c2bda2817"
+  },
+  {
+    "path": "DSA_Master_Series_Strings_Vishesh_Khandal.pdf",
+    "sha256": "2effff177961f7c988cb6cc9ff8cd8e04726bb1d76f6d81d75f288ce34e084c5"
+  },
+  {
+    "path": "README.md",
+    "sha256": "37552bafd0e3966e9fedf793e556e88a030aec28c4f9211390dde0ff92f8352b"
+  },
+  {
+    "path": "DSA Patterns/DSA_Master_Series_Binary_Search_on_Answers_Vishesh_Khandal_Redesigned.pdf",
+    "sha256": "f3a65843bcce0163c56ab46c04d7a0def87c07f9312018365baabe74057efded"
+  },
+  {
+    "path": "DSA Patterns/DSA_Master_Series_Fixed_Size_Sliding_Window_Vishesh_Khandal.pdf",
+    "sha256": "287db1318ed99592c139ed1193990e18d04cbeb0f881211e37e83fef584877ac"
+  },
+  {
+    "path": "DSA Patterns/DSA_Master_Series_Hashing_Frequency_Maps_Vishesh_Khandal.pdf",
+    "sha256": "d009f173b11dcd3311c4b595286997ade7a96ec9a0fef8df8e5b53d612c3762a"
+  },
+  {
+    "path": "DSA Patterns/DSA_Master_Series_Kadanes_Algorithm_Vishesh_Khandal.pdf",
+    "sha256": "2b4ca78968530594b03a261c84a223a6b71c889af6ea3cfa8a43732733a626dd"
+  },
+  {
+    "path": "DSA Patterns/DSA_Master_Series_Prefix_Suffix_Vishesh_Khandal_Redesigned.pdf",
+    "sha256": "4ba2d717ab23dd56acd8cd3572eee2a06f59ec376b9cbcaf0549134405460ff5"
+  },
+  {
+    "path": "DSA Patterns/DSA_Master_Series_Prefix_Sum_Hash_Map_Vishesh_Khandal.pdf",
+    "sha256": "d6a71765004f289ddc0cd64e3dbf4dc84d103a01d2ae3cea132582d86c55bb4b"
+  },
+  {
+    "path": "DSA Patterns/DSA_Master_Series_Sorting_Two_Pointers_Vishesh_Khandal.pdf",
+    "sha256": "5fb55aeda5cc04fe2b2d3f8c31665072f809f80fc3985ed9e2b073c961725472"
+  }
+]

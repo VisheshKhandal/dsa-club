@@ -612,7 +612,7 @@ describe("Phase 9 — Final Continuity, Responsiveness, and Operational Verifica
       );
 
       expect(reviewCandidate).toBeDefined();
-      expect(reviewCandidate?.reasons.join(" ")).toContain("retention review is due");
+      expect(reviewCandidate?.reasons.join(" ")).toContain("review is due");
 
       // 3. Complete review submission
       const queueDoc = await RevisionQueueModel.findOne({

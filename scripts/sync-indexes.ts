@@ -22,6 +22,9 @@ import "../src/features/learning/models/interview-drill.model";
 import "../src/features/intelligence/models/journey.model";
 import "../src/features/intelligence/models/mistake-repair.model";
 import "../src/features/intelligence/models/intelligence-decision.model";
+import "../src/features/notebooks/models/notebook.model";
+import "../src/features/learning/models/review-evidence.model";
+import "../src/features/revision/models/review-session.model";
 
 interface ConflictCheck {
   modelName: string;

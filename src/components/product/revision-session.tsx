@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { recordRevisionAction } from "@/features/product/actions/product.actions";
 import { useLearnerSync } from "@/components/sync/learner-sync-context";
+import { FieldNotesEntry } from "@/components/learning/field-notes";
 
 /* ── Types ── */
 export type CompletedSessionRecord = {
@@ -261,10 +262,46 @@ function RevisionSessionShell({
   const [summary, setSummary] = useState("");
   const [grade, setGrade] = useState(4);
   const [confidence, setConfidence] = useState(3);
+  const [evidenceId, setEvidenceId] = useState<string | null>(null);
+  const [committed, setCommitted] = useState(false);
+  const [evidenceError, setEvidenceError] = useState("");
   const elapsed = useElapsedSeconds();
 
   const commandIdRef = useRef<string>(typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `rev-${item.id}-${Date.now()}`);
   const { broadcastUpdate } = useLearnerSync();
+
+  const updateEvidence = async (body?: Record<string, unknown>) => {
+    const response = await fetch(`/api/v1/revision/${item.id}/evidence`, body ? {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    } : { cache: "no-store" });
+    const evidence = await response.json();
+    if (!response.ok) throw new Error(evidence.error || "Could not save recall evidence.");
+    setEvidenceId(evidence.id);
+    commandIdRef.current = `review-${evidence.id}`;
+    setCommitted(Boolean(evidence.committedAt));
+    if (evidence.committedAt) { setRecallText(evidence.recallText); setQuizAnswer(evidence.answer); }
+    setEvidenceError("");
+    return evidence;
+  };
+  useEffect(() => {
+    let cancelled = false;
+    updateEvidence().catch(error => { if (!cancelled) setEvidenceError(error.message); });
+    return () => { cancelled = true; };
+    // A queue cycle is resumed from the server; changing client steps never starts a new attempt.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id]);
+  const commitAnswer = async () => {
+    if (committed) { setStep("selfcheck"); return; }
+    if (!quizAnswer) { setEvidenceError("Choose your unaided assessment before continuing."); return; }
+    try { await updateEvidence({ action: "commit", recallText, answer: quizAnswer }); setStep("selfcheck"); }
+    catch (error) { setEvidenceError(error instanceof Error ? error.message : "Could not save recall."); }
+  };
+  const revealSummary = async () => {
+    try {
+      if (!committed) await updateEvidence({ action: "help" });
+      setShowAnswer(true);
+    } catch (error) { setEvidenceError(error instanceof Error ? error.message : "Could not record help."); }
+  };
 
   const [completionState, formAction] = useActionState(
     async (_prev: { ok: boolean; message: string; receipt?: any }, formData: FormData) => {
@@ -275,10 +312,11 @@ function RevisionSessionShell({
       const rawElapsed = formData.get("responseSeconds");
       const elapsedVal = rawElapsed !== null ? Number(rawElapsed) : elapsed;
 
-      const isAssisted = Boolean(showAnswer);
+      if (!evidenceId || !committed) return { ok: false, message: "Commit your recall before submitting.", receipt: undefined };
       return await recordRevisionAction({
         commandId: commandIdRef.current,
         queueId: item.id,
+        reviewEvidenceId: evidenceId,
         grade: gradeVal,
         confidence: confVal,
         responseSeconds: elapsedVal,
@@ -287,9 +325,9 @@ function RevisionSessionShell({
         patternNotes,
         dryRunDone,
         summary: (formData.get("summary") as string) || summary,
-        assisted: isAssisted,
+        assisted: false,
         hintsUsed: 0,
-        solutionViewed: Boolean(showAnswer),
+        solutionViewed: false,
       });
     },
     { ok: false, message: "", receipt: undefined }
@@ -448,6 +486,8 @@ function RevisionSessionShell({
       </motion.div>
 
       {/* Step progress tabs */}
+      {evidenceError && <p role="alert">{evidenceError} <button type="button" className="underline" onClick={() => updateEvidence().catch(error => setEvidenceError(error.message))}>Retry saving recall</button></p>}
+      {committed && <FieldNotesEntry type={item.entityType as "topic" | "pattern" | "problem" | "mission"} slug={item.href.split("/").pop()} list />}
       <div className="flex items-center gap-1 overflow-x-auto scrollbar-hide">
         {STEPS.map((s, i) => {
           const Icon = s.icon;
@@ -456,6 +496,7 @@ function RevisionSessionShell({
           return (
             <button
               key={s.key}
+              disabled={s.key !== "recall" && !committed}
               onClick={() => setStep(s.key)}
               className={`flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
                 active
@@ -487,15 +528,19 @@ function RevisionSessionShell({
               recallText={recallText}
               setRecallText={setRecallText}
               showAnswer={showAnswer}
-              setShowAnswer={setShowAnswer}
-              onNext={() => setStep("selfcheck")}
+              setShowAnswer={() => { void revealSummary(); }}
+              onNext={() => { void commitAnswer(); }}
+              committed={committed}
+              answer={quizAnswer}
+              setAnswer={setQuizAnswer}
+              evidenceReady={Boolean(evidenceId)}
             />
           )}
           {step === "selfcheck" && (
             <SelfCheckStep
               item={item}
               answer={quizAnswer}
-              setAnswer={setQuizAnswer}
+              setAnswer={() => { /* The committed first answer is immutable. */ }}
               onNext={() => setStep("pattern")}
             />
           )}
@@ -539,7 +584,7 @@ function RevisionSessionShell({
 
 /* ── Recall ── */
 function RecallStep({
-  item, recallText, setRecallText, showAnswer, setShowAnswer, onNext,
+  item, recallText, setRecallText, showAnswer, setShowAnswer, onNext, committed, answer, setAnswer, evidenceReady,
 }: {
   item: RevisionItem;
   recallText: string;
@@ -547,6 +592,10 @@ function RecallStep({
   showAnswer: boolean;
   setShowAnswer: (v: boolean) => void;
   onNext: () => void;
+  committed: boolean;
+  answer: "yes" | "partial" | "no" | null;
+  setAnswer: (value: "yes" | "partial" | "no") => void;
+  evidenceReady: boolean;
 }) {
   return (
     <div className="space-y-5">
@@ -564,6 +613,7 @@ function RecallStep({
         </label>
         <textarea
           value={recallText}
+          readOnly={committed}
           onChange={(e) => setRecallText(e.target.value)}
           placeholder="Write what you remember about this concept…"
           className={`${inputClass} min-h-28 resize-y`}
@@ -573,9 +623,10 @@ function RecallStep({
       {!showAnswer && (
         <button
           onClick={() => setShowAnswer(true)}
+          disabled={!evidenceReady}
           className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-purple-100/70 hover:bg-white/[0.06] hover:text-white transition"
         >
-          <Lightbulb size={14} /> Reveal concept summary
+          <Lightbulb size={14} /> {committed ? "Check concept summary" : "Reveal before committing (counts as help)"}
         </button>
       )}
 
@@ -607,7 +658,8 @@ function RecallStep({
         </div>
       )}
 
-      <NextButton label="Continue to self-check" onClick={onNext} />
+      <div className="space-y-3"><p className="text-sm">{committed ? "Original unaided assessment (saved)" : "Before feedback, how much did you recall?"}</p><div className="flex gap-2">{(["yes", "partial", "no"] as const).map(value => <button type="button" key={value} disabled={committed || !evidenceReady} aria-pressed={answer === value} onClick={() => setAnswer(value)} className={`rounded-lg border px-4 py-2 text-sm ${answer === value ? "border-purple-400 bg-purple-400/20" : "border-white/20"}`}>{value === "yes" ? "Recalled" : value === "partial" ? "Partial" : "Missed"}</button>)}</div></div>
+      <NextButton label={committed ? "Continue to self-check" : "Commit recall and continue"} onClick={onNext} disabled={!evidenceReady || !answer} />
     </div>
   );
 }

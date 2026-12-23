@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { DashboardView } from "@/components/product/data-views";
+import { DashboardView } from "@/components/product/dashboard/DashboardView";
 import { getCachedProductSnapshot } from "@/features/product/services/product.service";
 import { requireUserId } from "@/lib/auth-guard";
 import { SkeletonDashboard } from "@/components/product/ui";

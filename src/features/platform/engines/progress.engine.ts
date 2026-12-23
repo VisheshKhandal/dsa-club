@@ -80,9 +80,9 @@ export class ProgressEngine {
           dueAt,
           priority: 5,
         },
-        $setOnInsert: { userId, entityType, entityId, source }
+        $setOnInsert: { userId, entityType, entityId, source, version: 1 }
       },
-      { upsert: true }
+      { upsert: true, setDefaultsOnInsert: true }
     );
   }
 

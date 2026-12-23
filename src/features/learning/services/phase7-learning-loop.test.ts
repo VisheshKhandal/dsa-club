@@ -810,7 +810,7 @@ describe("Phase 7 — Reconcile the Existing Learning Loop Suite", () => {
   // 6. DEC-001: Next-Action Authority & Context Preservation
   // =========================================================================
   describe("6. DEC-001: Next-Action Authority & Context Preservation", () => {
-    it("buildTaskCandidates constructs revision candidate targetUrl pointing to /revision/session/[id]", async () => {
+    it("buildTaskCandidates defers unsupported activities without clearing their schedule", async () => {
       const queue = await RevisionQueueModel.create({
         userId: testUserId,
         entityType: "problem",
@@ -831,9 +831,8 @@ describe("Phase 7 — Reconcile the Existing Learning Loop Suite", () => {
       });
 
       const reviewCandidate = candidates.find((c) => c.actionType === "revision");
-      expect(reviewCandidate).toBeDefined();
-      // INVARIANT: DEC-001 targetUrl points directly to session route
-      expect(reviewCandidate?.targetUrl).toBe(`/revision/session/${queue._id}`);
+      expect(reviewCandidate).toBeUndefined();
+      expect((await RevisionQueueModel.findById(queue._id))?.dueAt).toEqual(queue.dueAt);
     });
 
     it("resolveAuthoritativeLearningAction unifies primary action and preserves target destination", async () => {

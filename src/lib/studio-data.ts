@@ -39,6 +39,7 @@ export const studioNav: StudioNavItem[] = [
   { label: "Achievements", href: "/studio/achievements", icon: Award, section: "Content", description: "Badges & achievements" },
   // Management
   { label: "Media Library", href: "/studio/media", icon: Image, section: "Management", description: "Images, videos & assets" },
+  { label: "Field Notes", href: "/studio/notebooks", icon: BookOpen, section: "Management", description: "Review and activate protected notebook editions" },
   { label: "Users", href: "/studio/users", icon: Users, section: "Management", description: "User management" },
   // System
   { label: "Analytics", href: "/studio/analytics", icon: BarChart3, section: "System", description: "Platform analytics" },

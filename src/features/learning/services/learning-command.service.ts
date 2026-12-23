@@ -32,13 +32,17 @@ import { recordLearningEvent } from "@/features/intelligence/services/learning-e
 import { advancePlanDayIfComplete } from "@/features/intelligence/actions/plan-actions";
 import { resolveUserActivePlan } from "@/features/intelligence/services/plan-migration.service";
 import { resolveCurrentPlanDay } from "@/features/intelligence/services/learning-execution-snapshot";
-import { ProblemModel } from "@/features/content/models/content.model";
+import { ProblemModel, PatternModel, MissionModel } from "@/features/content/models/content.model";
+import { ReviewSessionModel } from "@/features/revision/models/review-session.model";
+import type { ReviewPrompt } from "@/features/revision/types";
+import { MistakeRepairModel } from "@/features/intelligence/models/mistake-repair.model";
 import { resolveGenuineTopicSlug } from "@/features/intelligence/planning/topic-catalog";
 import {
   resolveTaskRequirement,
   evaluateTaskCompletion,
 } from "@/features/intelligence/services/completion-evaluator";
 import { computeSchedule } from "@/features/revision/services/revision.service";
+import { ReviewEvidenceModel } from "../models/review-evidence.model";
 
 export interface ExecutePracticeSubmissionParams {
   userId: string | Types.ObjectId;
@@ -61,6 +65,7 @@ export interface ExecutePracticeSubmissionParams {
 }
 
 export interface ExecuteReviewSubmissionParams {
+  reviewEvidenceId?: string;
   userId: string | Types.ObjectId;
   commandId: string;
   queueId: string;
@@ -832,7 +837,20 @@ export async function executeReviewSubmission(
 
   // 1. Semantic normalization & payload hash
   // Preserve explicit grade 0! Never replace with fallback 3!
-  const grade = params.grade;
+  const evidence = params.reviewEvidenceId ? await ReviewEvidenceModel.findOne({
+    _id: params.reviewEvidenceId, userId, queueId: queueObjectId, learningEpoch,
+  }).lean() : null;
+  if (params.reviewEvidenceId && (!evidence || !evidence.committedAt)) return { ok: false, status: 409, error: "Commit your unaided answer before submitting review." };
+  // Feedback and immediate retries cannot rewrite the originally committed miss.
+  const grade = evidence?.finalization ? evidence.finalization.grade as ExecuteReviewSubmissionParams["grade"] : evidence ? Math.min(params.grade, evidence.answer === "no" ? 1 : evidence.answer === "partial" ? 2 : 5) as ExecuteReviewSubmissionParams["grade"] : params.grade;
+  if (evidence) {
+    params = { ...params, recallText: evidence.recallText ?? "", quizAnswer: evidence.answer,
+      assisted: Boolean(evidence.preAnswerHelp), hintsUsed: evidence.hints?.length ?? 0, solutionViewed: Boolean(evidence.preAnswerHelp) };
+  }
+  if (evidence?.sessionId) {
+    if (!evidence.finalization) return { ok: false, status: 409, error: "Record the outcome through your review session." };
+    params = { ...params, confidence: evidence.finalization.confidence, responseSeconds: evidence.finalization.responseSeconds, planTaskId: evidence.planTaskId ? String(evidence.planTaskId) : null };
+  }
   const confidence = Math.min(5, Math.max(1, Number(params.confidence || 3)));
   const responseSeconds = Math.max(0, Number(params.responseSeconds || 0));
   const isAssisted = Boolean(
@@ -895,6 +913,8 @@ export async function executeReviewSubmission(
     };
   }
 
+  if (evidence && (evidence.opportunityKey ? evidence.opportunityKey !== `${queue._id}:${queue.dueAt.toISOString()}` : evidence.cycle !== (queue.version ?? 1))) return { ok: false, status: 409, error: "This review cycle has changed. Reload before continuing." };
+
   // Resolve topic association for queue item to update UserTopicProgress retention
   let reviewTopicId: string | Types.ObjectId | null = null;
   let reviewTopicSlug: string | undefined = undefined;
@@ -908,6 +928,13 @@ export async function executeReviewSubmission(
   } else if (queue.entityType === "topic") {
     reviewTopicId = queue.entityId;
     reviewTopicSlug = (await resolveGenuineTopicSlug(queue.entityId)) || undefined;
+  } else if (queue.entityType === "pattern" || queue.entityType === "mission") {
+    const source = queue.entityType === "pattern" ? await PatternModel.findById(queue.entityId).select("topicId").lean() : await MissionModel.findById(queue.entityId).select("topicId").lean();
+    if (source?.topicId) { reviewTopicId = source.topicId; reviewTopicSlug = (await resolveGenuineTopicSlug(source.topicId)) || undefined; }
+  }
+  if (evidence?.prompt) {
+    reviewTopicId = evidence.topicId ?? null;
+    reviewTopicSlug = evidence.topicId ? (await resolveGenuineTopicSlug(evidence.topicId)) || undefined : undefined;
   }
 
   // Compute SM-2 schedule transition with unified revision service and zero grade preserved
@@ -925,6 +952,7 @@ export async function executeReviewSubmission(
     {
       assisted: isAssisted,
       hintsUsed: params.hintsUsed,
+      timezone: (await UserModel.findById(userId).select("timezone").lean())?.timezone || "Asia/Kolkata",
     }
   );
   const { intervalDays, easeFactor, repetitions, lapses, dueAt } = reviewResult;
@@ -947,6 +975,10 @@ export async function executeReviewSubmission(
   const deliveriesToEnqueue: EnqueueDeliveryInput[] = [];
 
   const executeCoreWrites = async (session?: ClientSession) => {
+    if (evidence) {
+      const claimed = await ReviewEvidenceModel.updateOne({ _id: evidence._id, submittedAt: null }, { $set: { submittedAt: reviewedAt } }, { session });
+      if (!claimed.modifiedCount) throw new Error("REVIEW_ALREADY_SUBMITTED");
+    }
     // A. Create RevisionHistory record with unique reviewAttemptId
     const createdHistory = await RevisionHistoryModel.create(
       [
@@ -966,6 +998,18 @@ export async function executeReviewSubmission(
           nextIntervalDays: intervalDays,
           wasOverdue: queue.dueAt ? queue.dueAt.getTime() < reviewedAt.getTime() : false,
           evidence: {
+            nextDueAt: dueAt.toISOString(),
+            objectiveKey: (evidence?.prompt as ReviewPrompt | undefined)?.key,
+            promptVersion: (evidence?.prompt as ReviewPrompt | undefined)?.version,
+            contentVersion: (evidence?.prompt as ReviewPrompt | undefined)?.contentVersion,
+            objective: (evidence?.prompt as ReviewPrompt | undefined)?.objective,
+            evidenceType: (evidence?.prompt as ReviewPrompt | undefined)?.evidenceType === "variant_transfer" ? "changed_constraint_practice" : (evidence?.prompt as ReviewPrompt | undefined)?.evidenceType,
+            promptQuestion: (evidence?.prompt as ReviewPrompt | undefined)?.question,
+            referenceExplanation: (evidence?.prompt as ReviewPrompt | undefined)?.explanation,
+            originalResponse: evidence?.dontRemember ? "I don’t remember" : (evidence?.prompt as ReviewPrompt | undefined)?.options?.find(o => o.key === params.recallText)?.text || params.recallText,
+            evaluation: evidence?.finalization?.evaluation || "legacy",
+            originalMiss: Boolean(evidence?.dontRemember),
+            retryText: evidence?.retryText,
             recallText: params.recallText,
             quizAnswer: params.quizAnswer,
             patternNotes: params.patternNotes,
@@ -982,8 +1026,13 @@ export async function executeReviewSubmission(
     const history = Array.isArray(createdHistory) ? createdHistory[0] : createdHistory;
 
     // B. Optimistically update revision queue with state transition
+    const currentVersion = queue.version ?? 1;
+    const versionMatch = currentVersion === 1
+      ? { $or: [{ version: 1 }, { version: { $exists: false } }, { version: null }] }
+      : { version: currentVersion };
+
     const updateResult = await RevisionQueueModel.updateOne(
-      { _id: queue._id, version: queue.version },
+      { _id: queue._id, ...versionMatch },
       {
         $set: {
           intervalDays,
@@ -995,8 +1044,10 @@ export async function executeReviewSubmission(
           state: "scheduled",
           snoozedUntil: null,
           priority: grade < 3 || isAssisted ? 95 : Math.max(15, queue.priority - 8),
+          reviewType: grade < 3 || isAssisted ? "mistake_repair" : "spaced_retention",
+          version: currentVersion + 1,
+          ...(evidence?.prompt && !evidence.legacy ? { objectiveKey: (evidence.prompt as ReviewPrompt).key } : {}),
         },
-        $inc: { version: 1 },
       },
       { session }
     );
@@ -1050,17 +1101,18 @@ export async function executeReviewSubmission(
             (t: any) =>
               String(t._id) === String(params.planTaskId) &&
               String(t.planDayId) === currentDayId &&
-              t.entityType === "revision"
+              t.entityType === "revision" &&
+              (String(t.entityId) === String(queue.entityId) || String(t.entityId) === String(queue._id))
           );
         }
 
-        if (!matchingTask) {
+        if (!matchingTask && !params.planTaskId) {
           matchingTask = tasks.find(
             (t: any) =>
               String(t.planDayId) === currentDayId &&
               t.entityType === "revision" &&
               t.entityId &&
-              String(t.entityId) === String(queue.entityId)
+              (String(t.entityId) === String(queue.entityId) || String(t.entityId) === String(queue._id))
           );
         }
 
@@ -1072,6 +1124,9 @@ export async function executeReviewSubmission(
             const requirement = resolveTaskRequirement(matchingTask);
             const evalResult = evaluateTaskCompletion(requirement, {
               grade,
+              assisted: isAssisted,
+              hintsUsed: params.hintsUsed,
+              editorialViewed: Boolean(params.solutionViewed),
               isReviewCompleted: true,
             });
 
@@ -1186,7 +1241,7 @@ export async function executeReviewSubmission(
       committedAt: reviewedAt.toISOString(),
       learningEpoch,
       outcome: `grade_${grade}`,
-      outcomeSource: "learner-reported",
+      outcomeSource: evidence?.finalization?.evaluation === "rubric" ? "system-verified" : "learner-reported",
       durationProvenance: responseSeconds > 0 ? "measured" : "unknown",
       durationSeconds: responseSeconds,
       assistanceSummary: {
@@ -1204,6 +1259,30 @@ export async function executeReviewSubmission(
       },
       downstreamStatus: "pending",
     };
+
+    if (evidence?.sessionId) {
+      const reviewSession = await ReviewSessionModel.findOne({ _id: evidence.sessionId, userId, learningEpoch, open: true }).session(session ?? null);
+      const pending = reviewSession?.items.find((i: { state: string; evidenceId: Types.ObjectId }) => i.state === "pending");
+      if (!reviewSession || String(pending?.evidenceId) !== String(evidence._id)) throw Object.assign(new Error("REVIEW_SESSION_CONFLICT"), { status: 409 });
+      const last = reviewSession.items.filter((i: { state: string }) => i.state === "pending").length === 1;
+      const result = { grade, assisted: isAssisted, evaluation: evidence.finalization.evaluation,
+        dueAt: dueAt.toISOString(), nextIntervalDays: intervalDays, responseSeconds };
+      const changed = await ReviewSessionModel.updateOne({ _id: reviewSession._id, version: reviewSession.version, "items.evidenceId": evidence._id }, {
+        $set: { "items.$.state": "completed", "items.$.result": result, ...(last ? { status: "completed", open: false } : {}) }, $inc: { version: 1 },
+      }, { session });
+      if (!changed.modifiedCount) throw Object.assign(new Error("REVIEW_SESSION_CONFLICT"), { status: 409 });
+      await ReviewEvidenceModel.updateOne({ _id: evidence._id }, { $set: { receipt } }, { session });
+      const prompt = evidence.prompt as ReviewPrompt;
+      if (evidence.repairId && prompt.capability) {
+        const verified = evidence.finalization.evaluation === "rubric" && grade >= 3 && !isAssisted;
+        await MistakeRepairModel.updateOne({ userId, learningEpoch, repairId: evidence.repairId,
+          capability: prompt.capability, topicSlug: prompt.topicSlug, status: { $ne: "follow_up_passed" } }, {
+          $set: { status: verified ? "follow_up_passed" : "further_evidence_needed", ...(verified ? { resolvedAt: reviewedAt } : {}),
+            resolutionEvidence: { passed: grade >= 3, independent: !isAssisted, score: grade * 20, evaluatedAt: reviewedAt,
+              notes: verified ? "Independent rubric-evaluated review" : "Review performed; independent evaluated follow-up still required" } },
+        }, { session });
+      }
+    }
 
     // G. Persist Learning Command
     await LearningCommandModel.create(
@@ -1228,6 +1307,9 @@ export async function executeReviewSubmission(
       await executeCoreWrites(dbSession);
     });
   } catch (txError: any) {
+    // A concurrent identical command or an unknown commit response may already have succeeded.
+    const committedCommand = await LearningCommandModel.findOne({ userId, learningEpoch, commandId: params.commandId });
+    if (committedCommand?.payloadHash === payloadHash) return { ok: true, receipt: committedCommand.receipt, isDuplicate: true };
     if (txError?.conflict || txError?.status === 409) {
       return {
         ok: false,

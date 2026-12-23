@@ -1,3 +1,4 @@
+import { UserModel } from "@/features/identity/models/user.model";
 import { describe, expect, it, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose, { Types } from "mongoose";
@@ -70,6 +71,7 @@ describe("Phase 3: Intelligence Acceptance Test Suite", () => {
 
   beforeEach(async () => {
     currentMockUserId = new Types.ObjectId().toString();
+    await UserModel.create({ _id: currentMockUserId, email: `review-fixture-${currentMockUserId}@example.test`, name: "Review fixture" });
     await PlanModel.deleteMany({});
     await PlanDayModel.deleteMany({});
     await PlanTaskModel.deleteMany({});
@@ -190,12 +192,13 @@ describe("Phase 3: Intelligence Acceptance Test Suite", () => {
 
     it("sources due reviews canonically from RevisionQueueModel instead of obsolete proxies", async () => {
       const { userObjectId } = await seedTestEnvironment();
+      const reviewTopic = await TopicModel.findOne({ slug: "arrays" });
 
       // Seed a due revision queue item
       const revQueueItem = await RevisionQueueModel.create({
         userId: userObjectId,
-        entityType: "problem",
-        entityId: new Types.ObjectId(),
+        entityType: "topic",
+        entityId: reviewTopic!._id,
         intervalDays: 1,
         easeFactor: 2.5,
         repetitions: 1,

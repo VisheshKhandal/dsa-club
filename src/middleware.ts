@@ -48,6 +48,10 @@ export default auth((request) => {
   const isAdmin = signedIn && adminEmails.has(email.toLowerCase());
   
   const { pathname } = request.nextUrl;
+  // Legacy source URLs must never bypass notebook authorization, including encoded space variants.
+  try {
+    if (/^\/DSA master(?:\/|$)/i.test(decodeURIComponent(pathname))) return new NextResponse(null, { status: 404, headers: { "Cache-Control": "private, no-store" } });
+  } catch { return new NextResponse(null, { status: 400 }); }
 
   // Redirect authenticated users away from auth pages
   if (signedIn && authPages.has(pathname)) {

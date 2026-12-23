@@ -19,6 +19,7 @@ import { MissionReader } from "./mission-reader";
 import { StageNavigation } from "./stage-navigation";
 import { MissionCompletionView } from "./mission-completion-view";
 import { AILearningDrawer } from "./ai-learning-drawer";
+import { FieldNotesEntry } from "./field-notes";
 
 
 export interface MissionWorkspaceProps {
@@ -214,6 +215,7 @@ export function MissionWorkspace({
       />
 
       {/* ── Guided Reading Workspace (Outline + Reader) ── */}
+      <FieldNotesEntry key={selectedStageKey} type="mission" missionId={missionId} stageKey={selectedStageKey} />
       <div className="flex flex-col lg:flex-row items-start gap-5">
         {/* Sticky Mission Outline (Hidden in Focus Mode) */}
         {!focusMode && (

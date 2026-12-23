@@ -217,7 +217,7 @@ export function Sidebar({
         <div className="flex items-center h-16 border-b border-(--border-subtle) shrink-0">
           <Link
             href="/dashboard"
-            prefetch={true}
+            prefetch={false}
             onPointerEnter={() => handlePrefetch("/dashboard")}
             onClick={() => setNavigatingHref("/dashboard")}
             className="flex items-center w-full focus-visible:outline-none"
@@ -324,7 +324,7 @@ export function Sidebar({
                         {/* Parent Primary Landing Link */}
                         <Link
                           href={item.href}
-                          prefetch={true}
+                          prefetch={false}
                           onPointerEnter={() => handlePrefetch(item.href)}
                           onClick={() => setNavigatingHref(item.href)}
                           aria-current={isParentActive ? "page" : undefined}
@@ -399,7 +399,7 @@ export function Sidebar({
                               <Link
                                 key={child.id}
                                 href={child.href}
-                                prefetch={true}
+                                prefetch={false}
                                 onPointerEnter={() => handlePrefetch(child.href)}
                                 onClick={() => setNavigatingHref(child.href)}
                                 aria-current={isChildSelected ? "page" : undefined}
@@ -452,7 +452,7 @@ export function Sidebar({
                                 <Link
                                   key={child.id}
                                   href={child.href}
-                                  prefetch={true}
+                                  prefetch={false}
                                   onPointerEnter={() => handlePrefetch(child.href)}
                                   onClick={() => {
                                     setNavigatingHref(child.href);
@@ -483,7 +483,7 @@ export function Sidebar({
                   <div key={item.id} className="relative group">
                     <Link
                       href={item.href}
-                      prefetch={true}
+                      prefetch={false}
                       onPointerEnter={() => handlePrefetch(item.href)}
                       onClick={() => setNavigatingHref(item.href)}
                       aria-current={isParentActive ? "page" : undefined}
@@ -539,7 +539,7 @@ export function Sidebar({
           >
             <Link
               href="/account"
-              prefetch={true}
+              prefetch={false}
               onPointerEnter={() => handlePrefetch("/account")}
               onClick={() => setNavigatingHref("/account")}
               className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer focus-visible:outline-none"
@@ -574,7 +574,7 @@ export function Sidebar({
               <div className={cn("items-center gap-0.5 hidden lg:flex", mobileOpen && "flex")}>
                 <Link
                   href="/settings"
-                  prefetch={true}
+                  prefetch={false}
                   onPointerEnter={() => handlePrefetch("/settings")}
                   onClick={() => setNavigatingHref("/settings")}
                   className="p-1 text-(--text-muted) hover:text-(--text-primary) transition-colors rounded hover:bg-(--bg-surface-hover)"
@@ -585,7 +585,7 @@ export function Sidebar({
                 </Link>
                 <Link
                   href="/account"
-                  prefetch={true}
+                  prefetch={false}
                   className="p-1 text-(--text-muted) hover:text-(--text-primary) transition-colors rounded hover:bg-(--bg-surface-hover)"
                   title="Help & Feedback"
                   aria-label="Help & Feedback"

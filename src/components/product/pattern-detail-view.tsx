@@ -1,4 +1,5 @@
 "use client";
+import { FieldNotesEntry } from "@/components/learning/field-notes";
 
 import { useState, useRef, useTransition, useId } from "react";
 import Link from "next/link";
@@ -298,6 +299,7 @@ export function MentalModelCard({ pattern }: { pattern: PatternDetailDTO }) {
 
   return (
     <section id="step-understand" className="space-y-4">
+      <FieldNotesEntry type="pattern" slug={pattern.slug} list />
       <SectionHeading
         stepNumber="01 · Understand"
         eyebrow="Foundation"

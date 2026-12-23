@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { ProgressView } from "@/components/product/data-views";
+import { ProgressIntelligenceView as ProgressView } from "@/components/product/progress-intelligence-view";
 import { getCachedProductSnapshot } from "@/features/product/services/product.service";
 import { requireUserId } from "@/lib/auth-guard";
 import { SkeletonProgress } from "@/components/product/ui";

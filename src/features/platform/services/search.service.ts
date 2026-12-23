@@ -16,7 +16,7 @@ type SearchResponse = {
 
 type AnyDoc = Record<string, any>;
 
-const CATEGORY_ORDER = ["Topic", "Mission", "Problem", "Pattern", "Company", "Revision", "Learning"];
+const CATEGORY_ORDER = ["Topic", "Mission", "Problem", "Pattern", "Field Notes", "Company", "Revision", "Learning"];
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -113,6 +113,10 @@ export async function searchMongoProvider(query: string, limit = 10, userId?: st
   for (const item of companies as AnyDoc[]) add(grouped, { title: String(item.name), href: `/companies/${item.slug}`, category: "Company", description: excerpt(item.description || item.tier, "Open company prep") });
   for (const item of learningPaths as AnyDoc[]) add(grouped, { title: String(item.title), href: "/learn/paths", category: "Learning", description: excerpt(item.description, "Open learning path") });
   for (const item of revisions) add(grouped, item);
+  if (userId && query.trim()) {
+    const { searchNotebookSections } = await import("@/features/notebooks/services/notebook.service");
+    for (const item of await searchNotebookSections(userId, query, perGroupLimit)) add(grouped, item);
+  }
 
   const groups = CATEGORY_ORDER
     .map((category) => ({ category, results: grouped.get(category) ?? [] }))

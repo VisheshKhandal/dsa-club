@@ -2,7 +2,11 @@
   "name": "dsa-club",
   "version": "0.1.0",
   "private": true,
+  "engines": { "node": ">=22.13.0" },
   "scripts": {
+    "postinstall": "node scripts/notebooks/prepare-reader.mjs",
+    "predev": "node scripts/notebooks/prepare-reader.mjs",
+    "prebuild": "node scripts/notebooks/prepare-reader.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -10,7 +14,16 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "db:indexes": "tsx scripts/sync-indexes.ts"
+    "db:indexes": "tsx scripts/sync-indexes.ts",
+    "review:test": "vitest run src/features/revision",
+    "review:migrate": "tsx scripts/review/migrate.ts",
+    "review:e2e": "playwright test --config=playwright.review.config.ts",
+    "notebooks:inventory": "python scripts/notebooks/inventory.py",
+    "notebooks:prepare": "tsx scripts/notebooks/manage.ts prepare",
+    "notebooks:manage": "tsx scripts/notebooks/manage.ts",
+    "notebooks:test": "vitest run src/features/notebooks",
+    "notebooks:e2e": "playwright test --config=playwright.notebooks.config.ts",
+    "notebooks:qa": "tsx scripts/notebooks/qa-server.ts"
   },
   "dependencies": {
     "@auth/mongodb-adapter": "^3.7.0",
@@ -49,6 +62,7 @@
     "next-auth": "^5.0.0-beta.25",
     "next-themes": "^0.4.6",
     "openai": "^4.76.0",
+    "pdfjs-dist": "6.5.438",
     "postcss": "^8.5.25",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -61,6 +75,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.6",
+    "@playwright/test": "1.56.1",
     "@types/bcrypt": "^6.0.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.10.1",
@@ -68,9 +83,9 @@
     "@types/react-dom": "^19.0.2",
     "eslint": "^9.16.0",
     "eslint-config-next": "^15.1.0",
+    "mongodb-memory-server": "^10.1.4",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8",
-    "mongodb-memory-server": "^10.1.4"
+    "vitest": "^2.1.8"
   }
 }

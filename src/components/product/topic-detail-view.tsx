@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { FieldNotesEntry } from "@/components/learning/field-notes";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ButtonLink, EmptySlate } from "@/components/product/ui";
 import { LearningPathContextBar } from "@/components/product/learning-path-context-bar";
@@ -97,6 +98,7 @@ export function TopicDetailView({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               <div className={focusMode ? "lg:col-span-12" : "lg:col-span-8"}>
                 <CurrentLearningModule data={data} missions={data.missions} />
+                <FieldNotesEntry type="topic" slug={data.topic.slug} />
               </div>
 
               {!focusMode && (
@@ -127,6 +129,10 @@ export function TopicDetailView({
               )}
             </div>
           </motion.div>
+        ) : activeTab === "notes" ? (
+          <div id="topic-workspace-panel-notes" role="tabpanel" aria-labelledby="topic-workspace-tab-notes">
+            <FieldNotesEntry type="topic" slug={data.topic.slug} list />
+          </div>
         ) : (
           <motion.div
             key="progress-workspace"

@@ -2,10 +2,9 @@ import { addDays, differenceInCalendarDays, startOfDay } from "date-fns";
 import type { Types } from "mongoose";
 import { connectToDatabase } from "@/lib/db/mongodb";
 import {
-  RevisionHistoryModel,
   RevisionQueueModel,
 } from "@/features/intelligence/models/intelligence.model";
-import { ProblemModel } from "@/features/content/models/content.model";
+import { nextReviewDay } from "./review-time";
 
 export type ReviewGrade = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -28,7 +27,7 @@ export function computeSchedule(
   grade: ReviewGrade,
   confidence: number,
   reviewedAt: Date,
-  options?: { assisted?: boolean; hintsUsed?: number }
+  options?: { assisted?: boolean; hintsUsed?: number; timezone?: string }
 ) {
   const isAssisted = Boolean(options?.assisted || (options?.hintsUsed && options.hintsUsed > 0));
   const failure = grade < 3 || isAssisted;
@@ -69,7 +68,7 @@ export function computeSchedule(
     easeFactor,
     repetitions,
     lapses,
-    dueAt: addDays(startOfDay(reviewedAt), intervalDays),
+    dueAt: options?.timezone ? nextReviewDay(reviewedAt, intervalDays, options.timezone) : addDays(startOfDay(reviewedAt), intervalDays),
   };
 }
 
@@ -84,48 +83,13 @@ export async function recordRevision(input: {
   assisted?: boolean;
   hintsUsed?: number;
 }) {
-  await connectToDatabase();
-  const reviewedAt = input.reviewedAt ?? new Date();
-  const queue = await RevisionQueueModel.findOne({ _id: input.queueId, userId: input.userId });
-  if (!queue || queue.state === "retired") throw new Error("Revision item not found");
-
-  const wasOverdue = differenceInCalendarDays(startOfDay(reviewedAt), startOfDay(queue.dueAt)) > 0;
-  const next = computeSchedule(queue, input.grade, input.confidence, reviewedAt, {
-    assisted: input.assisted,
-    hintsUsed: input.hintsUsed,
-  });
-
-  await RevisionHistoryModel.create({
-    userId: input.userId,
-    queueId: queue._id,
-    entityType: queue.entityType,
-    entityId: queue.entityId,
-    reviewedAt,
-    grade: input.grade,
-    confidence: input.confidence,
-    responseSeconds: input.responseSeconds,
-    previousIntervalDays: queue.intervalDays,
-    nextIntervalDays: next.intervalDays,
-    wasOverdue,
-    evidence: {
-      ...input.evidence,
-      assisted: Boolean(input.assisted),
-      hintsUsed: input.hintsUsed || 0,
-    },
-  });
-
-  const failure = input.grade < 3 || Boolean(input.assisted);
-
-  queue.set({
-    ...next,
-    lastReviewedAt: reviewedAt,
-    state: "scheduled",
-    snoozedUntil: null,
-    priority: failure ? 95 : Math.max(15, queue.priority - 8),
-    reviewType: failure ? "mistake_repair" : "spaced_retention",
-  });
-  await queue.save();
-  return queue;
+  // Compatibility wrapper: use the same atomic boundary as the session player.
+  const { executeReviewSubmission } = await import("@/features/learning/services/learning-command.service");
+  const evidence = await (await import("@/features/learning/models/review-evidence.model")).ReviewEvidenceModel.findOne({ userId: input.userId, queueId: input.queueId, submittedAt: null, committedAt: { $ne: null } }).sort({ cycle: -1 });
+  if (!evidence) throw new Error("A committed review attempt is required.");
+  const result = await executeReviewSubmission({ ...input, queueId: String(input.queueId), reviewEvidenceId: String(evidence._id), commandId: `review-${evidence._id}` });
+  if (!result.ok) throw new Error(result.error || "Review could not be saved");
+  return RevisionQueueModel.findById(input.queueId);
 }
 
 export async function markOverdueRevisions(userId: Types.ObjectId, now = new Date()) {
@@ -152,61 +116,11 @@ export async function getCapacityBoundedRevisions(params: {
   maxDailyItems?: number;
   now?: Date;
 }) {
-  await connectToDatabase();
-  const now = params.now || new Date();
-  const maxItems = params.maxDailyItems || 5;
-
-  await markOverdueRevisions(params.userId, now);
-
-  const dueItems = await RevisionQueueModel.find({
-    userId: params.userId,
-    state: "due",
-  })
-    .sort({ priority: -1, dueAt: 1 })
-    .limit(maxItems)
-    .lean();
-
-  const results = [];
-  for (const item of dueItems) {
-    let title = "Spaced Repetition Item";
-    let slug = "";
-    if (item.entityType === "problem") {
-      const prob = await ProblemModel.findById(item.entityId).select("title slug").lean();
-      if (prob) {
-        title = prob.title;
-        slug = prob.slug;
-      }
-    }
-
-    const isRepair = item.reviewType === "mistake_repair" || (item.lapses && item.lapses > 0);
-    const wasOverdue = differenceInCalendarDays(startOfDay(now), startOfDay(item.dueAt)) > 0;
-
-    let reviewReason: "due_spaced_retention" | "mistake_repair" | "overdue_reinforcement" =
-      "due_spaced_retention";
-    let explanation = "Scheduled retention check to consolidate memory decay.";
-
-    if (isRepair) {
-      reviewReason = "mistake_repair";
-      explanation = "Mistake repair follow-up: reinforces invariant boundaries after prior difficulty.";
-    } else if (wasOverdue) {
-      reviewReason = "overdue_reinforcement";
-      explanation = "Overdue reinforcement: prioritized to restore retrieval fluency.";
-    }
-
-    results.push({
-      queueId: String(item._id),
-      entityId: String(item.entityId),
-      entityType: item.entityType,
-      title,
-      slug,
-      reviewReason,
-      expectedRetrieval: isRepair ? ("guided_recheck" as const) : ("independent_recall" as const),
-      explanation,
-      priority: item.priority,
-      repetitions: item.repetitions,
-      lapses: item.lapses,
-    });
-  }
-
-  return results;
+  const { getReviewOverview } = await import("./review-selection.service");
+  const overview = await getReviewOverview(String(params.userId), undefined, params.now);
+  return overview.selected.slice(0, Math.max(1, params.maxDailyItems ?? 5)).map(c => ({
+    queueId: c.id, entityId: c.entityId, entityType: c.entityType, title: c.title, slug: c.sourceSlug,
+    reviewReason: c.repair ? "mistake_repair" : "due_spaced_retention", expectedRetrieval: "independent_recall",
+    explanation: c.reason, priority: c.priority, repetitions: 0, lapses: 0,
+  }));
 }

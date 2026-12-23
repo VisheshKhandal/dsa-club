@@ -25,7 +25,7 @@ interface SearchItem {
   id: string;
   title: string;
   href: string;
-  group: "Navigation" | "Topics" | "Missions" | "Problems" | "Patterns" | "Companies";
+  group: string;
   badge?: string;
   badgeVariant?: "easy" | "medium" | "hard" | "in-progress" | "not-started";
 }
@@ -37,41 +37,7 @@ const STATIC_SEARCH_ITEMS: SearchItem[] = [
   { id: "nav-3", title: "Progress Intelligence", href: "/progress", group: "Navigation", badge: "Analytics", badgeVariant: "easy" },
   { id: "nav-4", title: "Spaced Revision Session", href: "/revision", group: "Navigation", badge: "Spaced Repetition", badgeVariant: "easy" },
 
-  // Topics
-  { id: "t-1", title: "Arrays & Strings", href: "/learn", group: "Topics", badge: "Beginner", badgeVariant: "easy" },
-  { id: "t-2", title: "Two Pointers & Sliding Window", href: "/learn", group: "Topics", badge: "Beginner", badgeVariant: "easy" },
-  { id: "t-3", title: "Hashing & Frequency Maps", href: "/learn", group: "Topics", badge: "Easy", badgeVariant: "easy" },
-  { id: "t-4", title: "Recursion & Backtracking", href: "/learn", group: "Topics", badge: "Medium", badgeVariant: "medium" },
-  { id: "t-5", title: "Binary Trees & BST", href: "/learn", group: "Topics", badge: "Medium", badgeVariant: "medium" },
-  { id: "t-6", title: "Graphs (BFS & DFS)", href: "/learn", group: "Topics", badge: "Hard", badgeVariant: "hard" },
-  { id: "t-7", title: "Dynamic Programming", href: "/learn", group: "Topics", badge: "Hard", badgeVariant: "hard" },
 
-  // Missions
-  { id: "m-1", title: "Sliding Window Foundations", href: "/missions", group: "Missions", badge: "In Progress", badgeVariant: "in-progress" },
-  { id: "m-2", title: "Two Sum & Hash Map Mastery", href: "/missions", group: "Missions", badge: "Easy", badgeVariant: "easy" },
-  { id: "m-3", title: "Binary Tree Path Invariants", href: "/missions", group: "Missions", badge: "Medium", badgeVariant: "medium" },
-  { id: "m-4", title: "Graph Cycle Detection Lab", href: "/missions", group: "Missions", badge: "Hard", badgeVariant: "hard" },
-
-  // Problems
-  { id: "p-1", title: "Longest Substring Without Repeating Characters", href: "/practice", group: "Problems", badge: "Medium", badgeVariant: "medium" },
-  { id: "p-2", title: "Trapping Rain Water", href: "/practice", group: "Problems", badge: "Hard", badgeVariant: "hard" },
-  { id: "p-3", title: "Container With Most Water", href: "/practice", group: "Problems", badge: "Medium", badgeVariant: "medium" },
-  { id: "p-4", title: "Valid Anagram", href: "/practice", group: "Problems", badge: "Easy", badgeVariant: "easy" },
-  { id: "p-5", title: "Number of Islands", href: "/practice", group: "Problems", badge: "Medium", badgeVariant: "medium" },
-
-  // Patterns
-  { id: "pt-1", title: "Sliding Window", href: "/patterns", group: "Patterns", badge: "Core", badgeVariant: "easy" },
-  { id: "pt-2", title: "Two Pointers", href: "/patterns", group: "Patterns", badge: "Core", badgeVariant: "easy" },
-  { id: "pt-3", title: "Fast & Slow Pointers", href: "/patterns", group: "Patterns", badge: "Core", badgeVariant: "medium" },
-  { id: "pt-4", title: "Monotonic Stack", href: "/patterns", group: "Patterns", badge: "Advanced", badgeVariant: "hard" },
-  { id: "pt-5", title: "Topological Sort", href: "/patterns", group: "Patterns", badge: "Advanced", badgeVariant: "hard" },
-
-  // Companies
-  { id: "c-1", title: "Google", href: "/companies/google", group: "Companies", badge: "Tier 1", badgeVariant: "hard" },
-  { id: "c-2", title: "Meta", href: "/companies/meta", group: "Companies", badge: "Tier 1", badgeVariant: "hard" },
-  { id: "c-3", title: "Amazon", href: "/companies/amazon", group: "Companies", badge: "Tier 1", badgeVariant: "medium" },
-  { id: "c-4", title: "Microsoft", href: "/companies/microsoft", group: "Companies", badge: "Tier 1", badgeVariant: "medium" },
-  { id: "c-5", title: "Uber", href: "/companies/uber", group: "Companies", badge: "Tier 1", badgeVariant: "hard" },
 ];
 
 const GROUP_ORDER: Array<SearchItem["group"]> = [
@@ -81,15 +47,21 @@ const GROUP_ORDER: Array<SearchItem["group"]> = [
   "Problems",
   "Patterns",
   "Companies",
+  "Field Notes",
+  "Learning",
+  "Revision",
 ];
 
-const GROUP_ICONS = {
+const GROUP_ICONS: Record<string, typeof Layers> = {
   Navigation: Layers,
   Topics: BookOpen,
   Missions: Target,
   Problems: CircleDot,
   Patterns: GitBranch,
   Companies: Building2,
+  "Field Notes": BookOpen,
+  Learning: BookOpen,
+  Revision: Target,
 };
 
 export function CommandPalette({ open, onClose }: CommandPaletteProps) {
@@ -98,17 +70,35 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const [remote, setRemote] = useState<SearchItem[]>([]);
+  const [searchStatus, setSearchStatus] = useState("");
+  useEffect(() => {
+    if (!open || !query.trim()) { setRemote([]); setSearchStatus(""); return; }
+    const controller = new AbortController();
+    setRemote([]); setSearchStatus("Searching…");
+    const timer = setTimeout(() => {
+      fetch(`/api/v1/search?q=${encodeURIComponent(query)}&limit=25`, { signal: controller.signal, cache: "no-store" })
+        .then(async response => { if (!response.ok) throw new Error("Search unavailable. Try again."); return response.json(); })
+        .then(data => { if (controller.signal.aborted) return; setRemote(data.results.map((r: { title: string; href: string; category: string }) => ({
+          id: r.href, title: r.title, href: r.href,
+          group: ({ Topic: "Topics", Mission: "Missions", Problem: "Problems", Pattern: "Patterns", Company: "Companies" } as Record<string, string>)[r.category] || r.category,
+        }))); setSearchStatus(""); })
+        .catch(error => { if (!controller.signal.aborted) setSearchStatus(error.message); });
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [open, query]);
+
   // Filter items
   const filteredItems = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return STATIC_SEARCH_ITEMS;
-    return STATIC_SEARCH_ITEMS.filter(
+    return [...remote, ...STATIC_SEARCH_ITEMS.filter(
       (item) =>
         item.title.toLowerCase().includes(q) ||
         item.group.toLowerCase().includes(q) ||
         (item.badge && item.badge.toLowerCase().includes(q))
-    );
-  }, [query]);
+    )];
+  }, [query, remote]);
 
   // Group items
   const grouped = React.useMemo(() => {
@@ -215,6 +205,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
             {/* Results list */}
             <div className="flex-1 overflow-y-auto p-2 scrollbar-thin">
+              {searchStatus && <p role="status" className="px-3 py-2 text-sm">{searchStatus}</p>}
               {flatItems.length === 0 ? (
                 <div className="py-12 text-center text-(--color-text-muted)">
                   <p className="text-body font-medium">

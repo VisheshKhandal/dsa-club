@@ -1,7 +1,18 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  experimental: { serverActions: { bodySizeLimit: "2mb" } },
+  distDir: process.env.NOTEBOOK_QA_BUILD_DIR || ".next",
+  experimental: {
+    serverActions: { bodySizeLimit: "2mb" },
+    optimizePackageImports: [
+      "lucide-react",
+      "date-fns",
+      "framer-motion",
+      "@xyflow/react",
+      "clsx",
+      "tailwind-merge",
+    ],
+  },
   serverExternalPackages: ["mongoose", "bcrypt"],
   images: {
     remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],

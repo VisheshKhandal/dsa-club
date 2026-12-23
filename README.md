@@ -155,3 +155,7 @@ npx vitest run src/features/learning/services/phase9-continuity-verification.tes
 ## 📄 License
 
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+
+## Contextual PDF Field Notes
+
+Field Notes open each topic's complete original PDF, with a responsive PDF.js reader, document search, selectable text, contents, zoom, rotation, bookmarks and the DSA Club Study Desk. The former extracted-page image pipeline has been removed. [Setup and maintenance](docs/pdf-field-notes.md) covers original-PDF preparation, topic associations, access, publishing/rollback and verification. [The source list](content/notebooks/documents.md) records all 24 learner PDFs and clearly labels shared references. Original PDFs remain private in `sources/notebooks`; local prepared copies and QA credentials stay in ignored `.notebooks`.

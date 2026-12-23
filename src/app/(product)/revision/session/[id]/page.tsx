@@ -1,22 +1,24 @@
-import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { requireUserId } from "@/lib/auth-guard";
-import { RevisionSessionClient } from "@/components/product/revision-session";
+import { startReviewSession } from "@/features/revision/services/review-session.service";
 
 export default async function RevisionSessionPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ queue?: string }>;
+  searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  await requireUserId(); // guard
+  const userId = await requireUserId();
   const { id } = await params;
-  const sp = searchParams ? await searchParams : {};
-  const queueIds = sp.queue ? sp.queue.split(",").filter(Boolean) : undefined;
-
-  return (
-    <Suspense fallback={<div className="p-10 text-purple-100/40 text-sm">Loading session…</div>}>
-      <RevisionSessionClient queueId={id} queueIds={queueIds} />
-    </Suspense>
-  );
+  let sessionId: string | null = null;
+  try {
+    sessionId = await startReviewSession(userId, undefined, id);
+  } catch (error) {
+    console.error("Failed to start review session for queue item:", id, error);
+    redirect("/revision");
+  }
+  if (sessionId) {
+    redirect(`/revision/run/${sessionId}`);
+  }
+  redirect("/revision");
 }

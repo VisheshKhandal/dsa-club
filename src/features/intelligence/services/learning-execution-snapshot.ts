@@ -7,6 +7,7 @@ import { UserStatisticsModel } from "../models/intelligence.model";
 import { UserTopicProgressModel } from "../models/user-topic-progress.model";
 import { TopicProgressModel } from "@/features/learning/models/learning.model";
 import { TopicModel } from "@/features/content/models/content.model";
+import { getCachedTopicBySlug } from "@/features/content/services/curriculum-cache";
 import { resolveUserActivePlan } from "./plan-migration.service";
 import type { SemanticProgressMetrics } from "../types/intelligence.types";
 
@@ -460,7 +461,7 @@ export async function resolveLearningExecutionSnapshot(
     availabilityWarnings.push("Current plan topic identity is missing.");
   }
   const planTopicDoc = planTopicSlug
-    ? await TopicModel.findOne({ slug: planTopicSlug }).select("_id slug name").lean()
+    ? ((await getCachedTopicBySlug(planTopicSlug)) || await TopicModel.findOne({ slug: planTopicSlug }).select("_id slug name").lean())
     : null;
   const [topicProgressDoc, userTopicProgressDoc, dueTopicRevisions] = await Promise.all([
     planTopicDoc

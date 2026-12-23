@@ -74,7 +74,7 @@ export function ClubIntelligenceCard({
                   Self-Paced Practice
                 </span>
                 <span className="text-xs text-(--text-muted)">
-                  Today's Next Action · Practice at your own pace
+                  Today&apos;s Next Action · Practice at your own pace
                 </span>
               </div>
               <Link
@@ -158,7 +158,7 @@ export function ClubIntelligenceCard({
                 Schedule Paused at Day {planDay} of {totalDays}
               </h2>
               <p className="text-xs sm:text-sm text-zinc-300 max-w-xl">
-                Your daily tasks and target completion dates are frozen. Resume your plan whenever you're ready to continue tracking evidence.
+                Your daily tasks and target completion dates are frozen. Resume your plan whenever you&apos;re ready to continue tracking evidence.
               </p>
             </div>
             <div className="flex items-center gap-3">

@@ -117,6 +117,9 @@ export interface DashboardReviewQueueItem {
 }
 
 export interface DashboardReviewQueue {
+  selectedCount?: number;
+  awaitingContent?: number;
+  activeSessionId?: string | null;
   dueCount: number;
   estimatedTotalMinutes: number;
   items: DashboardReviewQueueItem[];

@@ -7,6 +7,8 @@ const revisionQueueSchema = withTimestamps(new Schema({
   state: { type: String, enum: ["scheduled", "due", "snoozed", "completed", "retired"], default: "scheduled", index: true },
   dueAt: { type: Date, required: true, index: true }, lastReviewedAt: { type: Date, default: null }, intervalDays: { type: Number, default: 1, min: 0.04, max: 3650 }, easeFactor: { type: Number, default: 2.3, min: 1.3, max: 3.2 }, repetitions: { type: Number, default: 0, min: 0 }, lapses: { type: Number, default: 0, min: 0 }, priority: { type: Number, default: 50, min: 0, max: 100 }, source: { type: String, enum: ["mission", "attempt", "recommendation", "manual"], required: true }, snoozedUntil: { type: Date, default: null },
   version: { type: Number, default: 1 },
+  reviewType: { type: String, enum: ["spaced_retention", "mistake_repair"], default: "spaced_retention" },
+  objectiveKey: { type: String, default: null },
 }));
 revisionQueueSchema.index({ userId: 1, entityType: 1, entityId: 1 }, { unique: true });
 revisionQueueSchema.index({ userId: 1, state: 1, dueAt: 1, priority: -1 });

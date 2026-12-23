@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { PracticeView } from "@/components/product/data-views";
+import { PracticeView } from "@/components/product/practice-view";
 import { getCachedPracticeData } from "@/features/product/services/product.service";
 import { requireUserId } from "@/lib/auth-guard";
 import { SkeletonPractice } from "@/components/product/ui";

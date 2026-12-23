@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { ProblemDetailView } from "@/components/product/data-views";
+import { ProblemDetailView } from "@/components/product/problem-detail-view";
 import { getProblemDetailData } from "@/features/product/services/product.service";
 import { requireUserId } from "@/lib/auth-guard";
 import { resolveLearningPathContext } from "@/features/learning-paths/services/learning-path-continuity.service";

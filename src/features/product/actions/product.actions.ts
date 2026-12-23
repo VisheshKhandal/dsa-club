@@ -54,6 +54,7 @@ const attemptSchema = z.object({
   reflection: z.string().optional(),
 });
 const reviewSchema = z.object({
+  reviewEvidenceId: objectIdSchema.optional(),
   queueId: objectIdSchema,
   grade: z.coerce.number().int().min(0).max(5),
   confidence: z.coerce.number().int().min(1).max(5),
@@ -103,9 +104,9 @@ async function scheduleRevisionItem(userId: Types.ObjectId, entityType: "topic" 
     { userId, entityType, entityId },
     {
       $set: { state: "scheduled", dueAt: newDueAt, priority },
-      $setOnInsert: { userId, entityType, entityId, source }
+      $setOnInsert: { userId, entityType, entityId, source, version: 1 }
     },
-    { upsert: true }
+    { upsert: true, setDefaultsOnInsert: true }
   );
 }
 
@@ -404,9 +405,17 @@ export async function recordRevisionAction(input: unknown) {
   const parsed = reviewSchema.parse(input);
   await connectToDatabase();
 
-  const commandId = parsed.commandId || (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : new Types.ObjectId().toString());
+  const { getReviewEvidence } = await import("@/features/learning/services/review-evidence.service");
+  const evidenceId = parsed.reviewEvidenceId || String((await getReviewEvidence(String(userId), parsed.queueId))._id);
+  const { ReviewEvidenceModel } = await import("@/features/learning/models/review-evidence.model");
+  const committed = await ReviewEvidenceModel.findOne({ _id: evidenceId, userId, committedAt: { $ne: null } }).lean();
+  if (!committed?.prompt || !committed?.sessionId) return { ok: false, message: "Start or resume your review at /revision and commit a supported activity first." };
+
+
+  const commandId = committed?.sessionId ? `review-${evidenceId}` : parsed.commandId || (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : new Types.ObjectId().toString());
 
   const result = await executeReviewSubmission({
+    reviewEvidenceId: evidenceId,
     userId,
     commandId,
     queueId: parsed.queueId,

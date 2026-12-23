@@ -2,10 +2,10 @@
 
 import React from "react";
 import { motion } from "framer-motion";
-import { Zap, Trophy } from "lucide-react";
+import { Zap, Trophy, BookOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type TopicWorkspaceTab = "learning" | "progress";
+export type TopicWorkspaceTab = "learning" | "progress" | "notes";
 
 interface TopicTabsProps {
   activeTab: TopicWorkspaceTab;
@@ -26,6 +26,12 @@ export function TopicTabs({
       label: "Learning",
       icon: Zap,
       count: learningCount,
+    },
+    {
+      id: "notes" as const,
+      label: "Field Notes",
+      icon: BookOpen,
+      count: undefined,
     },
     {
       id: "progress" as const,
@@ -55,6 +61,14 @@ export function TopicTabs({
             tabIndex={isActive ? 0 : -1}
             type="button"
             onClick={() => onTabChange(tab.id)}
+            onKeyDown={(event) => {
+              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+              event.preventDefault();
+              const index = tabs.findIndex(t => t.id === activeTab);
+              const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+              onTabChange(tabs[next].id);
+              document.getElementById(`topic-workspace-tab-${tabs[next].id}`)?.focus();
+            }}
             className={cn(
               "relative flex items-center gap-2 px-4 py-2.5 text-sm font-medium transition-colors rounded-t-(--radius-btn) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-purple)",
               isActive

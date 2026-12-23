@@ -1,9 +1,9 @@
+import { getReviewOverview } from "@/features/revision/services/review-selection.service";
 import { Types } from "mongoose";
 import { connectToDatabase } from "@/lib/db/mongodb";
 import { PlanModel } from "../models/plan.model";
 import { PlanDayModel, type IPlanDayDocument } from "../models/plan-day.model";
 import { PlanTaskModel } from "../models/plan-task.model";
-import { RevisionQueueModel } from "../models/intelligence.model";
 import { PracticeSessionModel } from "@/features/learning/models/practice-session.model";
 import { MissionProgressModel, RoadmapModel } from "@/features/learning/models/learning.model";
 import { ProblemModel, MissionModel } from "@/features/content/models/content.model";
@@ -131,65 +131,24 @@ export async function buildCandidateSet(
     }
   }
 
-  // 3. Check for due retention reviews across the Canonical Revision Queue
-  const now = new Date();
-  const dueQueueItems = await RevisionQueueModel.find({
-    userId: userObjectId,
-    state: { $ne: "retired" },
-    dueAt: { $lte: now },
-  })
-    .sort({ dueAt: 1, priority: -1 })
-    .limit(3)
-    .lean();
-
-  if (dueQueueItems.length > 0) {
-    // Resolve problem/entity details for queue items
-    const problemIds = dueQueueItems
-      .filter((q: any) => q.entityType === "problem")
-      .map((q: any) => q.entityId);
-
-    const problemDocs = problemIds.length > 0
-      ? await ProblemModel.find({ _id: { $in: problemIds } }).populate("topicIds").lean()
-      : [];
-
-    const problemMap = new Map(problemDocs.map((p: any) => [String(p._id), p]));
-
-    for (const queueItem of dueQueueItems) {
-      const pDoc: any = queueItem.entityId ? problemMap.get(String(queueItem.entityId)) : null;
-      const topicDoc = pDoc?.topicIds?.[0];
-      const topicSlug = topicDoc?.slug || "arrays";
-      const topicName = topicDoc?.name || "Arrays & Pointers";
-      const isRepair = queueItem.reviewType === "mistake_repair" || queueItem.lapses > 0;
-      const estimatedMinutes = isRepair ? 10 : 8;
-
-      const fitsTimeBudget = availableMinutes !== undefined ? estimatedMinutes <= availableMinutes : true;
-      const timeBudgetDeltaMinutes = availableMinutes !== undefined ? estimatedMinutes - availableMinutes : 0;
-
-      candidates.push({
-        candidateId: `review-${queueItem._id}`,
-        actionKey: `review-${queueItem._id}`,
-        actionType: "revision",
-        entityType: queueItem.entityType || "problem",
-        entityId: queueItem.entityId ? String(queueItem.entityId) : null,
-        topicSlug,
-        topicName,
-        title: isRepair
-          ? `Mistake Repair: ${pDoc?.title || topicName}`
-          : `Retention Review: ${pDoc?.title || topicName}`,
-        estimatedMinutes,
-        planRelation: "plan_revision",
-        targetUrl: `/revision/session/${queueItem._id}`,
-        priorityScore: isRepair ? 95 : 85,
-        reasons: isRepair
-          ? ["Mistake repair due following prior difficulty in independent solving."]
-          : ["Spaced retrieval retention review is due."],
-        isInProgress: false,
-        isRequired: false,
-        fitsTimeBudget,
-        timeBudgetDeltaMinutes,
-        reasonCode: isRepair ? "weakness_repair" : "revision_due",
-      });
-    }
+  // Review candidates use the same policy and durations as the Review page.
+  const review = await getReviewOverview(String(userObjectId), availableMinutes);
+  const first = review.selected[0];
+  if (review.activeSession || first) {
+    const minutes = review.activeSession ? review.estimatedMinutes || 3 : review.estimatedMinutes;
+    candidates.push({
+      candidateId: `review-${review.activeSession?.id || first.id}`, actionKey: `review-${review.activeSession?.id || first.id}`,
+      actionType: "revision", entityType: "revision", entityId: first?.entityId || review.activeSession!.id,
+      topicSlug: first?.topicSlug || "", topicName: first?.topicSlug.replaceAll("-", " ") || "Review",
+      title: review.activeSession ? "Resume your saved review" : `Today’s review · ${review.selectedCount} checks`,
+      estimatedMinutes: minutes, planRelation: "plan_revision",
+      targetUrl: review.activeSession ? `/revision/run/${review.activeSession.id}` : "/revision",
+      priorityScore: 85, reasons: [first?.reason || "An unfinished review is saved"],
+      isInProgress: Boolean(review.activeSession), isRequired: false,
+      fitsTimeBudget: availableMinutes === undefined || minutes <= availableMinutes,
+      timeBudgetDeltaMinutes: availableMinutes === undefined ? 0 : minutes - availableMinutes,
+      reasonCode: "revision_due",
+    });
   }
 
   // 4. Support Self-Paced Mode when no active plan or all plan tasks complete

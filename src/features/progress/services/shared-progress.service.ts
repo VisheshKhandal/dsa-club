@@ -1,3 +1,4 @@
+import { reviewDueFilter } from "@/features/revision/services/review-policy";
 import { Types } from "mongoose";
 import { connectToDatabase } from "@/lib/db/mongodb";
 import { UserTopicProgressModel } from "@/features/intelligence/models/user-topic-progress.model";
@@ -253,11 +254,7 @@ export async function getSharedLearnerGlobalProgress(
   const learningEpoch = await getLearnerEpoch(uid);
 
   const [
-    solvedProblemIds,
-    attemptedProblemIds,
-    totalAttempts,
-    totalSolveAttempts,
-    independentSolves,
+    userAttempts,
     userTopicProgressDocs,
     topicProgressDocs,
     dueReviewsCount,
@@ -265,26 +262,13 @@ export async function getSharedLearnerGlobalProgress(
     statsDoc,
     retentionHistoryDocs,
   ] = await Promise.all([
-    ProblemAttemptModel.distinct("problemId", { userId: uid, learningEpoch, status: "solved" }),
-    ProblemAttemptModel.distinct("problemId", { userId: uid, learningEpoch }),
-    ProblemAttemptModel.countDocuments({ userId: uid, learningEpoch }),
-    ProblemAttemptModel.countDocuments({ userId: uid, learningEpoch, status: "solved" }),
-    ProblemAttemptModel.countDocuments({
-      userId: uid,
-      learningEpoch,
-      status: "solved",
-      strategy: "independent",
-      hintsUsed: { $in: [0, null] },
-      editorialViewed: { $ne: true },
-      aiAssisted: { $ne: true },
-    }),
+    // Single indexed query replaces 5 separate distinct/count round-trips
+    ProblemAttemptModel.find({ userId: uid, learningEpoch })
+      .select("problemId status strategy hintsUsed editorialViewed aiAssisted")
+      .lean(),
     UserTopicProgressModel.find({ userId: uid, learningEpoch }).lean(),
     TopicProgressModel.find({ userId: uid }).lean(),
-    RevisionQueueModel.countDocuments({
-      userId: uid,
-      state: { $in: ["due", "scheduled"] },
-      dueAt: { $lte: new Date() },
-    }),
+    RevisionQueueModel.countDocuments(reviewDueFilter(uid)),
     RevisionQueueModel.findOne({
       userId: uid,
       state: { $in: ["due", "scheduled"] },
@@ -299,8 +283,33 @@ export async function getSharedLearnerGlobalProgress(
       .lean(),
   ]);
 
-  const distinctSolvedProblems = solvedProblemIds.length;
-  const distinctAttemptedProblems = attemptedProblemIds.length;
+  const distinctSolvedSet = new Set<string>();
+  const distinctAttemptedSet = new Set<string>();
+  let totalAttempts = 0;
+  let totalSolveAttempts = 0;
+  let independentSolves = 0;
+
+  for (const a of (userAttempts as any[])) {
+    const probIdStr = String(a.problemId);
+    distinctAttemptedSet.add(probIdStr);
+    totalAttempts++;
+    if (a.status === "solved") {
+      distinctSolvedSet.add(probIdStr);
+      totalSolveAttempts++;
+      const hints = a.hintsUsed;
+      if (
+        a.strategy === "independent" &&
+        (hints === 0 || hints == null) &&
+        !a.editorialViewed &&
+        !a.aiAssisted
+      ) {
+        independentSolves++;
+      }
+    }
+  }
+
+  const distinctSolvedProblems = distinctSolvedSet.size;
+  const distinctAttemptedProblems = distinctAttemptedSet.size;
   const assistedSolves = Math.max(0, totalSolveAttempts - independentSolves);
 
   // Minutes calculation: deduplicated across topics + stats
@@ -323,7 +332,7 @@ export async function getSharedLearnerGlobalProgress(
   }
 
   // Retention score calculation
-  const retentionGrades = (retentionHistoryDocs || []).map((r: any) =>
+  const retentionGrades = (retentionHistoryDocs || []).filter((r: any) => r.evidence?.assisted === false && ["rubric", "self_assessed"].includes(r.evidence?.evaluation)).map((r: any) =>
     r.grade !== undefined && r.grade !== null ? Number(r.grade) : 3
   );
   const avgRetentionGrade = retentionGrades.length > 0

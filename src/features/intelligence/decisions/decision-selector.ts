@@ -363,9 +363,9 @@ export async function resolveAuthoritativeLearningAction(
         relationshipLabel: null,
         estimatedDurationMinutes: Number(topReview.estimatedMinutes || 7),
         isDurationEstimate: true,
-        reason: "Spaced retrieval is due for retention. Reinforcing pattern recall keeps retention high.",
+        reason: "A scheduled review is ready. Your session is bounded by available review time.",
         sourceProvenance: "due_review",
-        afterCompletionOutcome: "Clears retention queue and resets spaced interval.",
+        afterCompletionOutcome: "Records the selected review outcome and schedules its follow-up.",
         ctaLabel: "Start review",
         ctaState: "start",
       };

@@ -768,9 +768,10 @@ export async function completePlanTaskAction(
             entityType: auth.task.entityType === "mission" ? "mission" : "problem",
             entityId: auth.task.entityId,
             source: "attempt",
+            version: 1,
           },
         },
-        { upsert: true }
+        { upsert: true, setDefaultsOnInsert: true }
       );
     }
   } catch {
@@ -1205,9 +1206,10 @@ export async function reschedulePlanTaskAction(
           entityType: task.entityType === "mission" ? "mission" : "problem",
           entityId: task.entityId,
           source: "attempt",
+          version: 1,
         },
       },
-      { upsert: true }
+      { upsert: true, setDefaultsOnInsert: true }
     ).catch(() => {});
   }
 

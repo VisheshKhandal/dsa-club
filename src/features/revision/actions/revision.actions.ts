@@ -4,10 +4,8 @@ import { Types } from "mongoose";
 import { requireUserId } from "@/lib/auth-guard";
 import {
   getCapacityBoundedRevisions,
-  recordRevision,
   type ReviewGrade,
 } from "../services/revision.service";
-import { revalidatePath } from "next/cache";
 import { serializeForClient } from "@/lib/utils";
 
 export async function getDueRevisionsAction(maxDailyItems = 5) {
@@ -28,20 +26,8 @@ export async function submitRevisionAction(params: {
   assisted?: boolean;
   hintsUsed?: number;
 }) {
-  const userId = await requireUserId();
-  const queueDoc = await recordRevision({
-    userId: new Types.ObjectId(userId),
-    queueId: new Types.ObjectId(params.queueId),
-    grade: params.grade,
-    confidence: params.confidence,
-    responseSeconds: params.responseSeconds,
-    assisted: params.assisted,
-    hintsUsed: params.hintsUsed,
-  });
-
-  revalidatePath("/dashboard");
-  revalidatePath("/review");
-  revalidatePath("/progress");
-
-  return { ok: true, queue: serializeForClient(queueDoc) };
+  await requireUserId();
+  void params;
+  // Historical entry point remains callable but cannot bypass committed evidence.
+  return { ok: false, message: "Start or resume your review at /revision to record an attempt." };
 }

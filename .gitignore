@@ -9,3 +9,6 @@ coverage
 .vscode
 *.log
 .DS_Store
+.notebooks/
+public/pdf-engine/
+scripts/notebooks/__pycache__/

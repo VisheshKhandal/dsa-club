@@ -33,6 +33,7 @@ export interface TaskCompletionEvidence {
   isAttemptSubmitted?: boolean;
   isReviewCompleted?: boolean;
   isReflectionSubmitted?: boolean;
+  assisted?: boolean;
 }
 
 export interface TaskEvaluationResult {
@@ -158,7 +159,7 @@ export function evaluateTaskCompletion(
     }
 
     case "demonstrate_recall": {
-      const qualifies = Boolean(evidence.grade !== undefined && evidence.grade >= 3);
+      const qualifies = Boolean(evidence.grade !== undefined && evidence.grade >= 3 && !evidence.assisted && !evidence.hintsUsed && !evidence.editorialViewed && !evidence.aiAssisted);
       return {
         qualifies,
         requirement,

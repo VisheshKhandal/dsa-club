@@ -167,7 +167,7 @@ export function ReviewQueuePreview({
 
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-(--accent-amber)/10 border border-(--accent-amber)/30 px-2.5 py-0.5 text-xs font-semibold text-(--accent-amber) font-tabular">
-            {dueCount} due (~{totalEstimatedMinutes}m)
+            {dueCount} due{reviewQueue?.selectedCount !== undefined ? ` · ${reviewQueue.selectedCount} selected (~${totalEstimatedMinutes}m)` : ` (~${totalEstimatedMinutes}m)`}
           </span>
         </div>
       </div>

@@ -88,7 +88,7 @@ export async function generateProgressSummary(
   const retentionGrades = validTopics.length > 0
     ? (await RevisionHistoryModel.find({ userId }).sort({ reviewedAt: -1 }).limit(25).lean() as AnyDoc[])
     : [];
-  const revisionRetentionScore = retentionGrades.length > 0 ? normalize(avg(retentionGrades.map((r) => (r.grade !== undefined && r.grade !== null ? Number(r.grade) : 3))), 5) : 0;
+  const revisionRetentionScore = retentionGrades.length > 0 ? normalize(avg(retentionGrades.filter(r => r.evidence?.assisted === false && ["rubric", "self_assessed"].includes(r.evidence?.evaluation)).map((r) => (r.grade !== undefined && r.grade !== null ? Number(r.grade) : 3))), 5) : 0;
   const consistencyScore = validTopics.length > 0 ? avg(validTopics.map((t) => Number(t.consistencyScore || 0))) : 0;
   const patternRecognitionScore = validTopics.length > 0 ? avg(validTopics.map((t) => Number(t.patternRecognitionScore || 0))) : 0;
   const reflectionQualityScore = validTopics.length > 0 ? avg(validTopics.map((t) => Number(t.reflectionScore || 0))) : 0;

@@ -1,4 +1,5 @@
 "use client";
+import { FieldNotesEntry } from "@/components/learning/field-notes";
 
 import { useState, useTransition, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
@@ -610,6 +611,7 @@ export function ProblemDetailView({
       />
 
       {/* ── Cognitive Flow Progress Navigation Stepper ── */}
+      {activePhase > 1 && practiceSessionId && <FieldNotesEntry type="problem" slug={problem.slug} />}
       <nav aria-label="Problem solving stages" className="border-b border-(--color-border) pb-1">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {PHASES.map((p) => {
@@ -1227,7 +1229,9 @@ export function ProblemDetailView({
                       <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.06] text-center">
                         <span className="text-[10px] text-purple-200/50 uppercase font-semibold block">Assistance</span>
                         <span className="text-xs font-bold text-white mt-0.5 block">
-                          {savedAttemptData.hintsUsed > 0
+                          {(savedReceipt?.assistanceSummary?.editorialViewed || savedReceipt?.assistanceSummary?.aiAssisted || (!savedReceipt && (problem.strategy === "editorial_assisted" || problem.strategy === "hint_assisted")))
+                            ? "Assisted"
+                            : (savedReceipt?.assistanceSummary?.hintsUsed ?? savedAttemptData.hintsUsed) > 0
                             ? `Hint Assisted (${savedAttemptData.hintsUsed})`
                             : "Independent"}
                         </span>
@@ -1610,7 +1614,7 @@ export function ProblemDetailView({
                         <span>Tracked time: {formatTimer(timerSeconds)}</span>
                       </span>
                       <span>
-                        Strategy: {hintsRevealed >= 1 ? "Hint-assisted" : "Independent"}
+                        {hintsRevealed >= 1 ? "Strategy: Hint-assisted" : "Notes and hint assistance are recorded with this attempt"}
                       </span>
                     </div>
 

@@ -1,3 +1,5 @@
+import { getReviewOverview } from "@/features/revision/services/review-selection.service";
+import { reviewDueFilter } from "@/features/revision/services/review-policy";
 import type { Types } from "mongoose";
 import { connectToDatabase } from "@/lib/db/mongodb";
 import {
@@ -126,7 +128,7 @@ export async function buildPracticeRecommendations(
     // Use preloaded dueProblemRevisions if available — derived from revisionDocs, no extra query
     preloaded?.dueProblemRevisions !== undefined
       ? Promise.resolve(preloaded.dueProblemRevisions)
-      : RevisionQueueModel.find({ userId, entityType: "problem", state: { $in: ["due", "scheduled"] }, dueAt: { $lte: now } }).lean(),
+      : RevisionQueueModel.find({ ...reviewDueFilter(userId, now), entityType: "problem" }).lean(),
     preloaded?.problems ?? getCachedPublishedProblems(),
     // Use preloaded canonical UserTopicProgress projections or query
     preloaded?.userTopicProgressDocs !== undefined
@@ -512,58 +514,17 @@ export async function buildDailyNextAction(
     }
   }
 
-  // ── PHASE 1: REVISE ────────────────────────────────────────────────
-  if (dueRevisions.length > 0) {
-    const top = dueRevisions[0] as AnyDoc;
-    // Resolve the item's name via the entityType
-    let entityName = "Review item";
-    if (top.entityType === "topic") {
-      const topic = (topicProgressDocs as AnyDoc[]).find(
-        (t) => id(t.topicId?._id ?? t.topicId) === id(top.entityId)
-      );
-      if (topic?.topicId?.name) entityName = topic.topicId.name;
-    } else if (top.entityType === "problem") {
-      const prob = await ProblemModel.findById(top.entityId).select("title").lean();
-      if (prob) entityName = (prob as AnyDoc).title;
-    } else if (top.entityType === "pattern") {
-      // entityId is a pattern id, populated by revision queue
-      entityName = `Pattern review`;
-    } else if (top.entityType === "mission") {
-      const mission = await MissionModel.findById(top.entityId)
-        .select("title")
-        .lean();
-      if (mission) entityName = (mission as AnyDoc).title;
-    }
-
-    const inPlanTopicIds = new Set<string>();
-    if (activePlan) {
-      if (activePlan.primaryTopicId) inPlanTopicIds.add(id(activePlan.primaryTopicId));
-      for (const tid of activePlan.focusTopicIds || []) inPlanTopicIds.add(id(tid));
-    }
-    const isInPlan = top.entityType === "topic" && inPlanTopicIds.has(id(top.entityId));
-    const revisionScore = isInPlan
-      ? PHASE_SCORES.inPlanRevise + Number(top.priority ?? 0)
-      : PHASE_SCORES.offPlanRevise + Number(top.priority ?? 0);
-
-    candidates.push({
-      type: "revision",
-      entityType: "revision",
-      entityId: id(top._id),
-      phase: "REVISE",
-      label: isInPlan ? "Plan Revision" : "Start Revision",
-      title: entityName,
-      href: `/revision/session/${id(top._id)}`,
-      reason: isInPlan
-        ? `Overdue spaced repetition directly supporting your active plan topic.`
-        : `${dueRevisions.length} item${dueRevisions.length > 1 ? "s" : ""} due for spaced-repetition review. Clearing the queue keeps retention high.`,
-      estimatedMinutes: Math.min(15, dueRevisions.length * 5),
-      score: revisionScore,
-      evidenceNote: isInPlan
-        ? `In-Plan Review · ${dueRevisions.length} overdue`
-        : `${dueRevisions.length} revision${dueRevisions.length > 1 ? "s" : ""} overdue`,
-      planRelation: isInPlan ? "plan_revision" : "outside_plan",
-      _score: revisionScore,
-    });
+  // Shared review recommendation; does not override the global plan hierarchy.
+  const review = await getReviewOverview(String(uid));
+  if (review.activeSession || review.selected.length) {
+    const top = review.selected[0];
+    candidates.push({ type: "revision", entityType: "revision", entityId: top?.id || review.activeSession!.id,
+      phase: "REVISE", label: review.activeSession ? "Resume review" : "Today’s review",
+      title: review.activeSession ? "Continue your saved review" : `${review.selectedCount} focused review checks`,
+      href: review.activeSession ? `/revision/run/${review.activeSession.id}` : "/revision",
+      reason: top?.reason || "Your unfinished review is saved", estimatedMinutes: review.estimatedMinutes,
+      score: PHASE_SCORES.inPlanRevise, _score: PHASE_SCORES.inPlanRevise,
+      evidenceNote: `${review.totalDue} due; ${review.selectedCount} selected`, planRelation: "plan_revision" });
   }
 
   // ── PHASE 2: PRACTICE – weak topics ────────────────────────────────
@@ -763,7 +724,7 @@ export function buildDashboardNextAction(
       label: "Start Revision",
       title: top.conceptName,
       href: top.id ? `/revision/session/${top.id}` : "/revision",
-      reason: `${mappedDueRevisions.length} item${mappedDueRevisions.length > 1 ? "s" : ""} due for retrieval practice. Clear the queue to keep retention high.`,
+      reason: `${mappedDueRevisions.length} item${mappedDueRevisions.length > 1 ? "s" : ""} due for retrieval practice. Complete a focused session within your review budget.`,
       estimatedMinutes: Math.min(15, mappedDueRevisions.length * 5),
       score: 100,
       evidenceNote: `${mappedDueRevisions.length} revision${mappedDueRevisions.length > 1 ? "s" : ""} overdue`,

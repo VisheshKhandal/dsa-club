@@ -1,0 +1,44 @@
+YASH KHANDAL Email: yashkhandal2003@gmail.com 
+LinkedIn | GitHub Mobile: 9782414844 
+ 
+EDUCATION 
+JECRC College Jaipur, Rajasthan 
+Bachelor of Technology in Electronics and Communication 2025 
+ 
+SKILLS SUMMARY 
+• Quality assurance Functional testing, test case execution, defect reporting and tracking 
+• UI test automation Java, Selenium WebDriver, TestNG 
+• API testing tools Postman, REST Assured 
+• Development tools Maven, Jenkins, Git, GitHub 
+• Cloud tools Microsoft Azure, Docker 
+ 
+WORK EXPERIENCE 
+TEST AUTOMATION ENGINEER | CAPGEMINI Jun 2026 – Present 
+Medica QA Testing | Provider Directory Hyderabad, Telangana, India 
+○ Clarify Provider Directory requirements with developers and business stakeholders. 
+○ Execute functional test cases to check directory workflows against the agreed requirements. 
+○ Document discrepancies as defects and track their status with the development team. 
+○ Participate in Agile sprint planning, backlog reviews, daily stand-ups, and retrospectives. 
+TEST AUTOMATION TRAINEE | CAPGEMINI Sep 2025 – Jun 2026 
+○ Shadowed the Volkswagen team during onboarding to learn its test automation process. 
+○ Completed Selenium WebDriver training and studied API testing concepts in preparation for project work. 
+TRAINEE – CLOUD AND AUTOMATION | CAPGEMINI Feb 2025 – May 2025 
+○ Practiced test automation and Azure deployment in the Left Shift Program’s guided labs and simulations. 
+○ Studied Selenium and API testing, version control with Git, and continuous integration with Jenkins. 
+ 
+PROJECTS 
+Flight Search UI Automation (Personal Project) | GitHub May 2026 
+○ Automated a MakeMyTrip flight search in Java with Selenium WebDriver and TestNG, from selecting the 
+route and departure date to submitting the search in headless Chrome. 
+○ Used explicit waits for city suggestions and the date picker. Added a TestNG assertion to check for 
+homepage offers when the search returned no flight listings. 
+○ Configured a Jenkins pipeline to compile the Maven project, run tests, and publish TestNG results. 
+ 
+CERTIFICATES 
+Capgemini OCEAN Certified | Test Automation Engineer – QA Automation – API 
+○ L2 (2026) and L1 (2025) 
+Microsoft Certified: Azure Data Fundamentals 2026 
+Microsoft Certified: Azure Fundamentals 2025 
+Capgemini L1 Industry Certification – Life Sciences 2026 
+Anthropic Claude Certified Architect – Foundations Certification 2026 
+GitHub Copilot  |  Activate AI Foundation badge 2026 

@@ -1,3 +1,4 @@
+import { getReviewOverview } from "@/features/revision/services/review-selection.service";
 import { Types } from "mongoose";
 import { startOfDay, subDays } from "date-fns";
 import { unstable_cache, revalidateTag } from "next/cache";
@@ -72,25 +73,36 @@ function difficulty(value: unknown) {
 }
 
 async function resolveRevisionTargets(revisions: AnyDoc[]) {
-  const idsByType = revisions.reduce((acc, item) => {
-    const type = String(item.entityType);
-    if (!acc[type]) acc[type] = [];
-    acc[type].push(item.entityId);
-    return acc;
-  }, {} as Record<string, unknown[]>);
-
   const [topics, patterns, problems, missions] = await Promise.all([
-    idsByType.topic?.length ? TopicModel.find({ _id: { $in: idsByType.topic } }).select("slug name difficulty").lean() : [],
-    idsByType.pattern?.length ? PatternModel.find({ _id: { $in: idsByType.pattern } }).select("slug name difficulty").lean() : [],
-    idsByType.problem?.length ? ProblemModel.find({ _id: { $in: idsByType.problem } }).select("slug title difficulty source sourceUrl").lean() : [],
-    idsByType.mission?.length ? MissionModel.find({ _id: { $in: idsByType.mission } }).select("slug title difficulty estimatedMinutes").lean() : [],
+    getCachedPublishedTopics(),
+    getCachedPublishedPatterns(),
+    getCachedPublishedProblems(),
+    getCachedPublishedMissions(),
   ]);
 
+  const topicById = new Map((topics as AnyDoc[]).map((t) => [id(t._id), t]));
+  const patternById = new Map((patterns as AnyDoc[]).map((p) => [id(p._id), p]));
+  const problemById = new Map((problems as AnyDoc[]).map((p) => [id(p._id), p]));
+  const missionById = new Map((missions as AnyDoc[]).map((m) => [id(m._id), m]));
+
   const targets = new Map<string, { title: string; href: string; detail: string; externalUrl?: string }>();
-  for (const topic of topics as AnyDoc[]) targets.set(id(topic._id), { title: String(topic.name), href: `/learn/topics/${topic.slug}`, detail: difficulty(topic.difficulty) });
-  for (const pattern of patterns as AnyDoc[]) targets.set(id(pattern._id), { title: String(pattern.name), href: `/patterns/${pattern.slug}`, detail: difficulty(pattern.difficulty) });
-  for (const problem of problems as AnyDoc[]) targets.set(id(problem._id), { title: String(problem.title), href: `/practice/problems/${problem.slug}`, detail: `${difficulty(problem.difficulty)} · ${String(problem.source ?? "practice")}`, externalUrl: String(problem.sourceUrl ?? "") });
-  for (const mission of missions as AnyDoc[]) targets.set(id(mission._id), { title: String(mission.title), href: `/missions/${mission.slug}`, detail: `${difficulty(mission.difficulty)} · ${Number(mission.estimatedMinutes ?? 0)} min` });
+  for (const item of revisions) {
+    const entityId = id(item.entityId);
+    const type = String(item.entityType);
+    if (type === "topic") {
+      const topic = topicById.get(entityId);
+      if (topic) targets.set(entityId, { title: String(topic.name), href: `/learn/topics/${topic.slug}`, detail: difficulty(topic.difficulty) });
+    } else if (type === "pattern") {
+      const pattern = patternById.get(entityId);
+      if (pattern) targets.set(entityId, { title: String(pattern.name), href: `/patterns/${pattern.slug}`, detail: difficulty(pattern.difficulty) });
+    } else if (type === "problem") {
+      const problem = problemById.get(entityId);
+      if (problem) targets.set(entityId, { title: String(problem.title), href: `/practice/problems/${problem.slug}`, detail: `${difficulty(problem.difficulty)} · ${String(problem.source ?? "practice")}`, externalUrl: String(problem.sourceUrl ?? "") });
+    } else if (type === "mission") {
+      const mission = missionById.get(entityId);
+      if (mission) targets.set(entityId, { title: String(mission.title), href: `/missions/${mission.slug}`, detail: `${difficulty(mission.difficulty)} · ${Number(mission.estimatedMinutes ?? 0)} min` });
+    }
+  }
   return targets;
 }
 
@@ -297,7 +309,7 @@ export async function getProductSnapshot(
     statsDoc,
     topicProgress,
     missionProgress,
-    dueRevisions,
+    reviewSelection,
     achievements,
     notifications,
     sessions,
@@ -311,14 +323,17 @@ export async function getProductSnapshot(
     learningEvents,
     userTopicProgress,
     globalProgress,
+    cachedTopics,
+    cachedMissions,
+    cachedPatterns,
   ] = await Promise.all([
     UserModel.findById(uid).lean(),
     UserProfileModel.findOne({ userId: uid }).populate("targetCompanyIds knownTopicIds").lean(),
     RoadmapModel.findOne({ userId: uid, status: "active" }).sort({ updatedAt: -1 }).lean(),
     UserStatisticsModel.findOne({ userId: uid }).lean(),
-    TopicProgressModel.find({ userId: uid }).populate("topicId").lean(),
-    MissionProgressModel.find({ userId: uid }).populate("missionId").sort({ updatedAt: -1 }).lean(),
-    RevisionQueueModel.find({ userId: uid, state: { $in: ["due", "scheduled"] }, dueAt: { $lte: new Date() } }).sort({ priority: -1, dueAt: 1 }).limit(8).lean(),
+    TopicProgressModel.find({ userId: uid }).lean(),
+    MissionProgressModel.find({ userId: uid }).sort({ updatedAt: -1 }).lean(),
+    getReviewOverview(userId),
     UserAchievementModel.find({ userId: uid }).populate("achievementId").sort({ unlockedAt: -1 }).limit(6).lean(),
     NotificationModel.find({ userId: uid, status: { $ne: "archived" } }).sort({ scheduledAt: -1 }).limit(8).lean(),
     // Only fetch the 3 fields needed for activityHistory chart
@@ -341,7 +356,7 @@ export async function getProductSnapshot(
       .limit(15)
       .lean(),
     RevisionHistoryModel.countDocuments({ userId: uid }),
-    PatternMasteryModel.find({ userId: uid }).populate("patternId topicId").lean(),
+    PatternMasteryModel.find({ userId: uid }).lean(),
     resolveLearningExecutionSnapshot(userId).catch(() => null),
     // Fetch completed daily plan tasks in past 28 days with attribution and evidence
     PlanTaskModel.find({ userId: uid, status: "completed", completedAt: { $gte: past28DaysDate } })
@@ -355,12 +370,33 @@ export async function getProductSnapshot(
     UserTopicProgressModel.find({ userId: uid }).lean().catch(() => []),
     // Authoritative Shared Global Progress (PROG-001, DASH-001, READY-001)
     getSharedLearnerGlobalProgress(uid).catch(() => null),
+    // In-memory curriculum cache hydration (0ms DB cost)
+    getCachedPublishedTopics(),
+    getCachedPublishedMissions(),
+    getCachedPublishedPatterns(),
   ]);
+
+  // Fast in-memory hydration from RAM cache replacing 3 slow multi-collection .populate() roundtrips
+  const topicMap = new Map((cachedTopics as AnyDoc[]).map((t) => [id(t._id), t]));
+  const missionMap = new Map((cachedMissions as AnyDoc[]).map((m) => [id(m._id), m]));
+  const patternMap = new Map((cachedPatterns as AnyDoc[]).map((p) => [id(p._id), p]));
+
+  for (const tp of topicProgress as AnyDoc[]) {
+    tp.topicId = topicMap.get(id((tp.topicId as any)?._id ?? tp.topicId)) ?? tp.topicId;
+  }
+  for (const mp of missionProgress as AnyDoc[]) {
+    mp.missionId = missionMap.get(id((mp.missionId as any)?._id ?? mp.missionId)) ?? mp.missionId;
+  }
+  for (const pm of patternMastery as AnyDoc[]) {
+    pm.patternId = patternMap.get(id((pm.patternId as any)?._id ?? pm.patternId)) ?? pm.patternId;
+    pm.topicId = topicMap.get(id((pm.topicId as any)?._id ?? pm.topicId)) ?? pm.topicId;
+  }
 
   const progressDocs = missionProgress as AnyDoc[];
   const topicProgressDocs = topicProgress as AnyDoc[];
   const userTopicProgressDocs = (userTopicProgress as AnyDoc[]) || [];
   const profileDoc = profile as AnyDoc | null;
+  const dueRevisions = reviewSelection.selected.map(c => ({ _id: c.id, entityId: c.entityId, entityType: c.entityType, dueAt: new Date(c.dueAt), priority: c.priority, state: "due" }));
   const revisionDocs = dueRevisions as AnyDoc[];
   const achievementDocs = achievements as AnyDoc[];
 
@@ -373,7 +409,6 @@ export async function getProductSnapshot(
   const weeklyRevisionDocs = weeklyRevisions as AnyDoc[];
   const planTaskDocs = (completedPlanTasks as AnyDoc[]) || [];
   const eventDocs = (learningEvents as AnyDoc[]) || [];
-  const revisionTargets = await resolveRevisionTargets(revisionDocs);
   const { activeStage, activeMission, activeMissionProgress } = await findDashboardMission(executionSnapshot, roadmap as AnyDoc | null, progressDocs);
   const completedMissions = progressDocs.filter((item: AnyDoc) => item.status === "completed").length;
   const completedTopics = topicProgressDocs.filter((item: AnyDoc) => item.state === "solid" || item.state === "mastered").length;
@@ -529,46 +564,21 @@ export async function getProductSnapshot(
     };
   }
 
-  const mappedDueRevisions = revisionDocs.map((item: AnyDoc) => {
-    const target = revisionTargets.get(id(item.entityId));
-    const entityType = String(item.entityType);
-    const estimatedMinutes = Number(item.priority ?? 0) > 3 ? 7 : (entityType === "pattern" ? 6 : 5);
-    return {
-      id: id(item._id),
-      entityType,
-      entityId: id(item.entityId),
-      itemType: entityType,
-      conceptName: target?.title ?? (item.conceptName || `Review ${entityType}`),
-      href: `/revision/session/${id(item._id)}`,
-      sourceHref: target?.externalUrl ?? "",
-      detail: target?.detail ?? "Spaced repetition",
-      estimatedMinutes,
-      dueAt: new Date(item.dueAt as Date).toISOString(),
-      priority: Number(item.priority ?? 0),
-      state: String(item.state)
-    };
-  });
-  const totalRevisionMinutes = mappedDueRevisions.reduce((sum, item) => sum + item.estimatedMinutes, 0);
+  const mappedDueRevisions = reviewSelection.selected.map(c => ({ id: c.id, entityType: c.entityType, entityId: c.entityId, itemType: c.entityType,
+    conceptName: c.title, href: reviewSelection.activeSession ? `/revision/run/${reviewSelection.activeSession.id}` : "/revision",
+    sourceHref: "", detail: c.reason, estimatedMinutes: c.minutes, dueAt: c.dueAt, priority: c.priority, state: "due" }));
+  const totalRevisionMinutes = reviewSelection.estimatedMinutes;
+  const reviewRecommendation = reviewSelection.activeSession || mappedDueRevisions.length ? [{
+    ...(mappedDueRevisions[0] || {}), id: reviewSelection.activeSession?.id || mappedDueRevisions[0]?.id,
+    conceptName: reviewSelection.activeSession ? "Resume your saved review" : `Today’s review · ${reviewSelection.selectedCount} checks`,
+    href: reviewSelection.activeSession ? `/revision/run/${reviewSelection.activeSession.id}` : "/revision",
+    estimatedMinutes: totalRevisionMinutes,
+  }] : [];
 
-  let nextScheduledRevision = null;
-  if (mappedDueRevisions.length === 0) {
-    try {
-      const nextDoc = await RevisionQueueModel.findOne({ userId: uid, state: "scheduled", dueAt: { $gt: new Date() } }).sort({ dueAt: 1 }).lean();
-      if (nextDoc) {
-        const targetMap = await resolveRevisionTargets([nextDoc]);
-        const target = targetMap.get(id(nextDoc.entityId));
-        nextScheduledRevision = {
-          id: id(nextDoc._id),
-          entityType: String(nextDoc.entityType),
-          conceptName: target?.title ?? (nextDoc.conceptName || `Review ${nextDoc.entityType}`),
-          dueAt: new Date(nextDoc.dueAt as Date).toISOString(),
-          estimatedMinutes: Number(nextDoc.priority ?? 0) > 3 ? 7 : 5,
-        };
-      }
-    } catch {
-      // safe fallback if mock or db query throws
-    }
-  }
+
+  const nextScheduledRevision = reviewSelection.next ? {
+    entityType: "review", conceptName: reviewSelection.next.title, dueAt: reviewSelection.next.dueAt, estimatedMinutes: 0,
+  } : null;
 
   // Real Weekly Summary computation (last 7 days)
   const completedMissionsThisWeek = progressDocs.filter((item: AnyDoc) => {
@@ -714,7 +724,7 @@ export async function getProductSnapshot(
       activePlan: executionSnapshot?.activePlan || null,
       currentPlanDay: executionSnapshot?.currentPlanDay || null,
       todayTasks: executionSnapshot?.todayTasks || [],
-      dueRevisions: mappedDueRevisions,
+      dueRevisions: reviewRecommendation,
       activeSession: activeSession || null,
       draftAttempt: draftAttempt || null,
       activeMission: mappedActiveMission,
@@ -1030,7 +1040,10 @@ export async function getProductSnapshot(
   } : null;
 
   const dashboardReviewQueue = {
-    dueCount: mappedDueRevisions.length,
+    dueCount: reviewSelection.totalDue,
+    selectedCount: reviewSelection.selectedCount,
+    awaitingContent: reviewSelection.awaitingContent,
+    activeSessionId: reviewSelection.activeSession?.id ?? null,
     estimatedTotalMinutes: totalRevisionMinutes,
     items: mappedDueRevisions.slice(0, 5).map((r: any) => ({
       id: String(r.id),
@@ -1042,7 +1055,7 @@ export async function getProductSnapshot(
       priority: Number(r.priority),
       dueAt: String(r.dueAt),
     })),
-    isClear: mappedDueRevisions.length === 0,
+    isClear: reviewSelection.totalDue === 0,
   };
 
   // Topic-scoped mission counts
@@ -1213,7 +1226,7 @@ export async function getProductSnapshot(
       patternAccuracy: patternsScore,
       topicsMastered: completedTopics,
     }),
-    counts: toDTO({ completedMissions, completedTopics, dueRevisions: dueRevisions.length, completedReviews }),
+    counts: toDTO({ completedMissions, completedTopics, dueRevisions: reviewSelection.totalDue, completedReviews }),
     topicProgress: toDTO(topicProgressDocs.map((item: AnyDoc, index: number) => {
       const topic = item.topicId as LeanDoc | null;
       const mastery = Number(item.masteryScore ?? 0);

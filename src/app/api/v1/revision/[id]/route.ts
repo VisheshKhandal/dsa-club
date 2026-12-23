@@ -25,6 +25,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const item = await RevisionQueueModel.findOne({ _id: new Types.ObjectId(queueId), userId: uid }).lean() as AnyDoc | null;
   if (!item) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+  const { ReviewEvidenceModel } = await import("@/features/learning/models/review-evidence.model");
+  const evidence = await ReviewEvidenceModel.findOne({ userId: uid, queueId: item._id, committedAt: { $ne: null } }).lean();
+  const isCommitted = Boolean(evidence);
+
   const entityType = String(item.entityType);
   const entityId = item.entityId;
   let entity: AnyDoc | null = null;
@@ -76,13 +80,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       topicName = Array.isArray(entity.topicIds)
         ? (entity.topicIds as AnyDoc[]).map((t) => String(t.name ?? "")).filter(Boolean).join(", ")
         : "";
-      thinkingDirection = String(entity.thinkingDirection ?? "");
-      dryRunPrompt = String(entity.dryRunPrompt ?? "");
-      hints = ((entity.hints ?? []) as AnyDoc[])
-        .map((h: AnyDoc) => ({ level: Number(h.level ?? 1), title: String(h.title ?? ""), content: String(h.content ?? "") }))
-        .filter((h) => h.content)
-        .sort((a, b) => a.level - b.level);
-      commonMistakes = ((entity.commonMistakes ?? []) as string[]).filter(Boolean);
+      if (isCommitted) {
+        thinkingDirection = String(entity.thinkingDirection ?? "");
+        dryRunPrompt = String(entity.dryRunPrompt ?? "");
+        hints = ((entity.hints ?? []) as AnyDoc[])
+          .map((h: AnyDoc) => ({ level: Number(h.level ?? 1), title: String(h.title ?? ""), content: String(h.content ?? "") }))
+          .filter((h) => h.content)
+          .sort((a, b) => a.level - b.level);
+        commonMistakes = ((entity.commonMistakes ?? []) as string[]).filter(Boolean);
+      }
     } else if (entityType === "mission") {
       title = String(entity.title);
       href = `/missions/${entity.slug}`;

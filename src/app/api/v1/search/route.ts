@@ -8,5 +8,5 @@ export async function GET(request: Request) {
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const url = new URL(request.url);
   const input = searchQuerySchema.parse({ q: url.searchParams.get("q") ?? "", limit: url.searchParams.get("limit") ?? 10 });
-  return NextResponse.json(await searchMongoProvider(input.q, input.limit, session.user.id));
+  return NextResponse.json(await searchMongoProvider(input.q, input.limit, session.user.id), { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } });
 }

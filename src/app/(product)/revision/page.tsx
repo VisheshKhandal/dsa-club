@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { RevisionView } from "@/components/product/data-views";
-import { getCachedProductSnapshot } from "@/features/product/services/product.service";
+import { ReviewDashboard } from "@/components/product/review-dashboard";
+import { getReviewOverview } from "@/features/revision/services/review-selection.service";
 import { requireUserId } from "@/lib/auth-guard";
 import { SkeletonRevision } from "@/components/product/ui";
 
 async function RevisionDataLoader({ userId }: { userId: string }) {
-  const data = await getCachedProductSnapshot(userId);
-  return <RevisionView data={data} />;
+  const data = await getReviewOverview(userId);
+  return <ReviewDashboard data={data} />;
 }
 
 export default async function RevisionPage({

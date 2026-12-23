@@ -1,3 +1,4 @@
+import { UserModel } from "@/features/identity/models/user.model";
 import { describe, expect, it, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose, { Types } from "mongoose";
@@ -52,6 +53,7 @@ describe("Module 6: Deterministic Decisions & Explainable Policies", () => {
 
   beforeEach(async () => {
     currentMockUserId = new Types.ObjectId().toString();
+    await UserModel.create({ _id: currentMockUserId, email: `review-fixture-${currentMockUserId}@example.test`, name: "Review fixture" });
     await PlanModel.deleteMany({});
     await PlanDayModel.deleteMany({});
     await PlanTaskModel.deleteMany({});
@@ -128,13 +130,13 @@ describe("Module 6: Deterministic Decisions & Explainable Policies", () => {
   });
 
   it("injects due spaced retention reviews into the candidate set", async () => {
-    await setupPlanEnvironment();
+    const { topic } = await setupPlanEnvironment();
 
     // Canonical Phase 2/3 Revision Queue with due date
     const queueDoc = await RevisionQueueModel.create({
       userId: new Types.ObjectId(currentMockUserId),
-      entityType: "problem",
-      entityId: new Types.ObjectId(),
+      entityType: "topic",
+      entityId: topic._id,
       intervalDays: 1,
       easeFactor: 2.5,
       repetitions: 1,
@@ -151,7 +153,7 @@ describe("Module 6: Deterministic Decisions & Explainable Policies", () => {
 
     expect(reviewCandidate).toBeDefined();
     expect(reviewCandidate?.planRelation).toBe("plan_revision");
-    expect(reviewCandidate?.title).toContain("Retention Review");
+    expect(reviewCandidate?.title).toContain("Today’s review");
   });
 
   // ── 2. DETERMINISTIC DECISION EVALUATION & REASONING ──
